@@ -11,6 +11,7 @@ import SwiftUI
 final class ScreenshotEditorPanelController {
     private var preparedView: NSView?
     private var escapeHandler: ((Bool) -> ScreenshotEditorEscapeAction)?
+    private let fileSaver = ScreenshotFileSaver()
 
     /// 在不创建第二个窗口或改变应用焦点的前提下构造编辑内容并完成首次布局。
     func prepare(
@@ -19,6 +20,7 @@ final class ScreenshotEditorPanelController {
         settings: ScreenCaptureSettings,
         onSettingsChange: @escaping (ScreenCaptureSettings) -> Bool,
         onCopy: @escaping (Data) -> Void,
+        onSaved: @escaping () -> Void,
         onCancel: @escaping () -> Void
     ) {
         dismiss()
@@ -37,6 +39,14 @@ final class ScreenshotEditorPanelController {
             settings: settings,
             onSettingsChange: onSettingsChange,
             onCopy: onCopy,
+            onSave: { [weak self] data in
+                guard let self, let window = preparedView?.window else {
+                    throw ScreenCaptureError.editorPresentationFailed
+                }
+                if try await fileSaver.save(data, for: window), !Task.isCancelled {
+                    onSaved()
+                }
+            },
             onCancel: onCancel,
             registerEscapeHandler: { [weak self] handler in
                 self?.escapeHandler = handler

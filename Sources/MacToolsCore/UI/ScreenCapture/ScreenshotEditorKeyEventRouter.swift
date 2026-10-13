@@ -15,6 +15,10 @@ public enum ScreenshotEditorKeyEventRouter {
         firstResponder: NSResponder?,
         handler: (Bool) -> ScreenshotEditorEscapeAction
     ) -> ScreenshotEditorKeyEventRoute {
+        // 保存对话框的 Escape、Return 和文本命令由原生 sheet 消费。
+        if event.window is NSSavePanel || event.window?.sheetParent != nil {
+            return .forwardToResponder
+        }
         let textView = firstResponder as? NSTextView
         if event.keyCode == 53 {
             switch handler(textView?.hasMarkedText() == true) {

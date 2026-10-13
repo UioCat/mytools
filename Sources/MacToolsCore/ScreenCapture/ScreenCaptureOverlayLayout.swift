@@ -4,8 +4,8 @@
 import CoreGraphics
 
 public enum ScreenCaptureEditorToolbarMetrics {
-    public static let compactBreakpoint: CGFloat = 720
-    public static let ultraCompactBreakpoint: CGFloat = 476
+    public static let compactBreakpoint: CGFloat = 800
+    public static let ultraCompactBreakpoint: CGFloat = 518
     public static let controlSize: CGFloat = 40
     public static let compactSpacing: CGFloat = 2
     public static let compactPadding: CGFloat = 4
@@ -21,7 +21,7 @@ public enum ScreenCaptureEditorToolbarMetrics {
 /// 描述 `ScreenCaptureOverlayLayout` 在截图录屏核心领域中可取的状态、选项或错误。
 public enum ScreenCaptureOverlayLayout {
     public static let modeToolbarSize = CGSize(width: 196, height: 44)
-    public static let editorToolbarSize = CGSize(width: 720, height: 68)
+    public static let editorToolbarSize = CGSize(width: 800, height: 68)
     public static let recordingControlSize = CGSize(width: 176, height: 48)
 
     private static let edgeInset: CGFloat = 12

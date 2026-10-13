@@ -847,6 +847,7 @@ public struct ScreenshotEditorView: View {
     let toolbarFrame: CGRect
     let onSettingsChange: (ScreenCaptureSettings) -> Bool
     let onCopy: (Data) -> Void
+    let onSave: ((Data) async throws -> Void)?
     let onCancel: () -> Void
     let registerEscapeHandler: (@escaping (Bool) -> ScreenshotEditorEscapeAction) -> Void
     let clearEscapeHandler: () -> Void
@@ -885,6 +886,7 @@ public struct ScreenshotEditorView: View {
         settings: ScreenCaptureSettings,
         onSettingsChange: @escaping (ScreenCaptureSettings) -> Bool,
         onCopy: @escaping (Data) -> Void,
+        onSave: ((Data) async throws -> Void)? = nil,
         onCancel: @escaping () -> Void,
         registerEscapeHandler: @escaping (@escaping (Bool) -> ScreenshotEditorEscapeAction) -> Void,
         clearEscapeHandler: @escaping () -> Void
@@ -894,6 +896,7 @@ public struct ScreenshotEditorView: View {
         self.toolbarFrame = toolbarFrame
         self.onSettingsChange = onSettingsChange
         self.onCopy = onCopy
+        self.onSave = onSave
         self.onCancel = onCancel
         self.registerEscapeHandler = registerEscapeHandler
         self.clearEscapeHandler = clearEscapeHandler
@@ -976,6 +979,7 @@ public struct ScreenshotEditorView: View {
                 compactToolbarControl("undo") { undoButton }
                 compactToolbarControl("style") { compactStyleButton }
                 compactToolbarControl("cancel") { cancelButton(compact: true) }
+                compactToolbarControl("save") { saveButton(compact: true) }
                 compactToolbarControl("done") { doneButton(compact: true) }
             }
             .coordinateSpace(name: "screenshot-compact-toolbar")
@@ -995,6 +999,7 @@ public struct ScreenshotEditorView: View {
                 compactToolbarControl("undo") { undoButton }
                 compactToolbarControl("style") { compactStyleButton }
                 compactToolbarControl("cancel") { cancelButton(compact: true) }
+                compactToolbarControl("save") { saveButton(compact: true) }
                 compactToolbarControl("done") { doneButton(compact: true) }
             }
             .coordinateSpace(name: "screenshot-compact-toolbar")
@@ -1028,6 +1033,7 @@ public struct ScreenshotEditorView: View {
                 Spacer(minLength: 6)
 
                 cancelButton(compact: false)
+                saveButton(compact: false)
                 doneButton(compact: false)
             }
             .padding(10)
@@ -1097,6 +1103,7 @@ public struct ScreenshotEditorView: View {
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
+        .frame(width: 40, height: 40)
         .foregroundStyle(drawingTools.contains(tool) ? MacToolsGlassTheme.activeBlue : MacToolsGlassTheme.textSecondary)
         .accessibilityLabel("绘制工具")
         .accessibilityIdentifier("screenshot-drawing-tools")
@@ -1130,6 +1137,35 @@ public struct ScreenshotEditorView: View {
         .disabled(isExporting)
         .accessibilityLabel("取消截图")
         .accessibilityIdentifier("screenshot-cancel")
+    }
+
+    @ViewBuilder
+    private func saveButton(compact: Bool) -> some View {
+        Button {
+            exportScreenshot(savingToFile: true)
+        } label: {
+            if compact {
+                Image(systemName: "square.and.arrow.down")
+                    .font(.system(size: 14, weight: .semibold))
+                    .frame(width: 40, height: 40)
+            } else {
+                Label("保存", systemImage: "square.and.arrow.down")
+                    .font(.system(size: 13, weight: .semibold))
+                    .padding(.horizontal, 12)
+                    .frame(height: MacToolsControlMetrics.textActionHeight)
+            }
+        }
+        .liquidGlassButtonStyle(
+            cornerRadius: LiquidGlassCornerGeometry.controlRadius,
+            minimumSize: compact
+                ? MacToolsControlMetrics.toolbarIconSize
+                : CGSize(width: 68, height: MacToolsControlMetrics.textActionHeight)
+        )
+        .disabled(onSave == nil || isExporting || commandAction(.complete) != .completeSession)
+        .keyboardShortcut("s", modifiers: .command)
+        .accessibilityLabel("保存截图")
+        .accessibilityIdentifier("screenshot-save")
+        .help("保存为 PNG 文件（⌘S）")
     }
 
     @ViewBuilder
@@ -2896,6 +2932,10 @@ public struct ScreenshotEditorView: View {
 
     /// 执行 `copyScreenshot` 对应的屏幕捕获系统集成输入输出操作。
     private func copyScreenshot() {
+        exportScreenshot(savingToFile: false)
+    }
+
+    private func exportScreenshot(savingToFile: Bool) {
         guard !isExporting, commandAction(.complete) == .completeSession else {
             return
         }
@@ -2916,8 +2956,19 @@ public struct ScreenshotEditorView: View {
                     )
                 }.value
                 guard !Task.isCancelled, exportGeneration == generation else { return }
+                if savingToFile {
+                    do {
+                        try await onSave?(data)
+                    } catch {
+                        guard !Task.isCancelled, exportGeneration == generation else { return }
+                        errorMessage = "截图保存失败，请选择其他位置或重试"
+                    }
+                    guard !Task.isCancelled, exportGeneration == generation else { return }
+                    isExporting = false
+                } else {
+                    onCopy(data)
+                }
                 exportTask = nil
-                onCopy(data)
             } catch {
                 guard !Task.isCancelled, exportGeneration == generation else { return }
                 exportTask = nil

@@ -5,6 +5,96 @@ import XCTest
 @testable import MacToolsCore
 
 final class ScreenshotEditorInteractionTests: XCTestCase {
+    @MainActor
+    func testSaveButtonExportsAnnotationsAndAllowsRetryWithoutCopying() throws {
+        let rootSize = CGSize(width: 800, height: 600)
+        let imageFrame = CGRect(x: 200, y: 100, width: 400, height: 300)
+        let toolbarFrame = CGRect(x: 162, y: 450, width: 476, height: 68)
+        let measurement = ScreenshotCompactToolbarMeasurementSink()
+        var exports: [Data] = []
+        var copied: [Data] = []
+        let image = try makeSolidImage(width: 400, height: 300)
+        let editor = ScreenshotEditorView(
+            image: image, imageFrame: imageFrame, toolbarFrame: toolbarFrame,
+            settings: .defaults, onSettingsChange: { _ in true },
+            onCopy: { copied.append($0) },
+            onSave: { data in
+                exports.append(data)
+                if exports.count == 1 {
+                    throw CocoaError(.fileWriteNoPermission)
+                }
+            },
+            onCancel: {}, registerEscapeHandler: { _ in }, clearEscapeHandler: {}
+        )
+        .environment(\.screenshotCompactToolbarMeasurement, measurement)
+        .frame(width: rootSize.width, height: rootSize.height)
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: rootSize),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: editor)
+        ScreenshotEditorTestWindowRetainer.windows.append(window)
+        window.makeKeyAndOrderFront(nil)
+        defer { window.orderOut(nil) }
+        runMainLoop()
+
+        let labelTool = try XCTUnwrap(measurement.frames["tool-label"])
+        sendClick(to: window, swiftUIPoint: compactControlCenter(labelTool, toolbarFrame: toolbarFrame),
+                  rootHeight: rootSize.height)
+        sendClick(to: window, swiftUIPoint: CGPoint(x: imageFrame.midX, y: imageFrame.midY),
+                  rootHeight: rootSize.height)
+        let textView = try XCTUnwrap(window.firstResponder as? NSTextView)
+        textView.insertText("保存测试", replacementRange: NSRange(location: NSNotFound, length: 0))
+        runMainLoop()
+        sendKey(to: window, keyCode: 36, characters: "\r")
+
+        let save = try XCTUnwrap(measurement.frames["save"])
+        let savePoint = compactControlCenter(save, toolbarFrame: toolbarFrame)
+        sendClick(to: window, swiftUIPoint: savePoint, rootHeight: rootSize.height)
+        for _ in 0..<20 {
+            if exports.count == 1 { break }
+            runMainLoop()
+        }
+        XCTAssertEqual(exports.count, 1)
+        XCTAssertTrue(copied.isEmpty)
+        XCTAssertNotEqual(try XCTUnwrap(exports.first), try ScreenshotRenderer.pngData(image: image, annotations: []))
+        runMainLoop()
+        sendClick(to: window, swiftUIPoint: savePoint, rootHeight: rootSize.height)
+        for _ in 0..<20 {
+            if exports.count == 2 { break }
+            runMainLoop()
+        }
+        XCTAssertEqual(exports.count, 2)
+        XCTAssertEqual(exports.first, exports.last, "Retry must preserve the committed annotations")
+        XCTAssertTrue(copied.isEmpty)
+        runMainLoop()
+        let done = try XCTUnwrap(measurement.frames["done"])
+        sendClick(to: window, swiftUIPoint: compactControlCenter(done, toolbarFrame: toolbarFrame),
+                  rootHeight: rootSize.height)
+        for _ in 0..<20 {
+            if !copied.isEmpty { break }
+            runMainLoop()
+        }
+        XCTAssertEqual(copied, Array(exports.prefix(1)))
+    }
+
+    @MainActor
+    func testSavePanelKeysBypassScreenshotEditingCommands() throws {
+        let panel = NSSavePanel()
+        var screenshotCommands = 0
+        for (keyCode, characters, modifiers) in [
+            (UInt16(53), "\u{1b}", NSEvent.ModifierFlags()),
+            (UInt16(36), "\r", NSEvent.ModifierFlags.command)
+        ] {
+            let event = try keyEvent(for: panel, keyCode: keyCode, characters: characters, modifiers: modifiers)
+            let route = ScreenshotEditorKeyEventRouter.route(event: event, firstResponder: NSTextView()) { _ in
+                screenshotCommands += 1
+                return .cancelSession
+            }
+            XCTAssertEqual(route, .forwardToResponder)
+        }
+        XCTAssertEqual(screenshotCommands, 0)
+    }
+
     func testEditingDraftStyleUpdateRecoversOversizedTextAndPreservesFailureRollback() throws {
         let imageBounds = CGRect(x: 0, y: 0, width: 400, height: 120)
         let textContentBounds = imageBounds.insetBy(dx: 8, dy: 8)
@@ -1191,7 +1281,8 @@ final class ScreenshotEditorInteractionTests: XCTestCase {
         _ frame: CGRect,
         toolbarFrame: CGRect
     ) -> CGPoint {
-        let layoutWidth = ScreenCaptureEditorToolbarMetrics.contentWidth(controlCount: 11)
+        let controlCount = toolbarFrame.width < ScreenCaptureEditorToolbarMetrics.ultraCompactBreakpoint ? 8 : 12
+        let layoutWidth = ScreenCaptureEditorToolbarMetrics.contentWidth(controlCount: controlCount)
         let layoutHeight = ScreenCaptureEditorToolbarMetrics.controlSize
             + ScreenCaptureEditorToolbarMetrics.compactPadding * 2
         return CGPoint(

@@ -214,6 +214,9 @@ final class ScreenCaptureCoordinator {
                     onCopy: { [weak self] data in
                         self?.completeScreenshot(with: data, sessionGeneration: sessionGeneration)
                     },
+                    onSaved: { [weak self] in
+                        self?.completeScreenshot(with: nil, sessionGeneration: sessionGeneration)
+                    },
                     onCancel: { [weak self] in
                         self?.cancelSession(sessionGeneration: sessionGeneration)
                     }
@@ -248,8 +251,8 @@ final class ScreenCaptureCoordinator {
         }
     }
 
-    /// 把编辑后的 PNG 写入剪贴板并结束截图会话，保留短期预热缓存。
-    private func completeScreenshot(with data: Data, sessionGeneration: Int) {
+    /// 文件保存成功或 PNG 复制完成时结束会话，保留短期预热缓存。
+    private func completeScreenshot(with data: Data?, sessionGeneration: Int) {
         guard self.sessionGeneration == sessionGeneration,
               case .editingScreenshot = state else {
             return
@@ -260,6 +263,10 @@ final class ScreenCaptureCoordinator {
         preparationTask?.cancel()
         preparationTask = nil
         editor.dismiss()
+        guard let data else {
+            logger.info("annotated screenshot saved to file")
+            return
+        }
         do {
             try pasteboard.writeImageData(data)
             logger.info("annotated screenshot copied to pasteboard")

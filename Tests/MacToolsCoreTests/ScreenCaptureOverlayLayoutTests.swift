@@ -23,7 +23,7 @@ final class ScreenCaptureOverlayLayoutTests: XCTestCase {
             displayBounds: CGRect(x: 0, y: 0, width: 1440, height: 900)
         )
 
-        XCTAssertEqual(frame, CGRect(x: 100, y: 160, width: 720, height: 68))
+        XCTAssertEqual(frame, CGRect(x: 20, y: 160, width: 800, height: 68))
     }
 
     func testEditorToolbarMovesAboveLowSelectionAndClampsHorizontally() {
@@ -32,7 +32,7 @@ final class ScreenCaptureOverlayLayoutTests: XCTestCase {
             displayBounds: CGRect(x: 0, y: 0, width: 1440, height: 900)
         )
 
-        XCTAssertEqual(frame, CGRect(x: 708, y: 140, width: 720, height: 68))
+        XCTAssertEqual(frame, CGRect(x: 628, y: 140, width: 800, height: 68))
     }
 
     func testEditorToolbarShrinksToStayInsideANarrowDisplay() {
@@ -45,25 +45,31 @@ final class ScreenCaptureOverlayLayoutTests: XCTestCase {
     }
 
     func testCompactEditorToolbarControlsFitWithinNarrowDisplayWidth() {
-        XCTAssertEqual(ScreenCaptureEditorToolbarMetrics.compactBreakpoint, 720)
-        XCTAssertEqual(ScreenCaptureEditorToolbarMetrics.ultraCompactBreakpoint, 476)
+        XCTAssertEqual(ScreenCaptureEditorToolbarMetrics.compactBreakpoint, 800)
+        XCTAssertEqual(ScreenCaptureEditorToolbarMetrics.ultraCompactBreakpoint, 518)
         XCTAssertEqual(
-            ScreenCaptureEditorToolbarMetrics.contentWidth(controlCount: 11),
-            468
+            ScreenCaptureEditorToolbarMetrics.contentWidth(controlCount: 12),
+            510
         )
         XCTAssertLessThanOrEqual(
-            ScreenCaptureEditorToolbarMetrics.contentWidth(controlCount: 11),
+            ScreenCaptureEditorToolbarMetrics.contentWidth(controlCount: 12),
             ScreenCaptureEditorToolbarMetrics.ultraCompactBreakpoint
         )
     }
 
     @MainActor
     func testCompactToolbarRendersActualEditorControlsWithoutClipping() throws {
+        try assertToolbarFits(width: 518, toolIDs: ScreenshotAnnotationTool.allCases.map { "tool-\($0.rawValue)" })
+        try assertToolbarFits(width: 476, toolIDs: ["drawing-tools", "tool-text", "tool-label"])
+    }
+
+    @MainActor
+    private func assertToolbarFits(width: CGFloat, toolIDs: [String]) throws {
         let measurement = ScreenshotCompactToolbarMeasurementSink()
         let editor = ScreenshotEditorView(
             image: try makeSolidImage(width: 400, height: 300),
             imageFrame: CGRect(x: 200, y: 120, width: 400, height: 300),
-            toolbarFrame: CGRect(x: 162, y: 450, width: 476, height: 68),
+            toolbarFrame: CGRect(x: 100, y: 450, width: width, height: 68),
             settings: .defaults,
             onSettingsChange: { _ in true },
             onCopy: { _ in },
@@ -83,17 +89,16 @@ final class ScreenCaptureOverlayLayoutTests: XCTestCase {
         XCTAssertEqual(
             Set(measurement.frames.keys),
             Set(
-                ScreenshotAnnotationTool.allCases.map { "tool-\($0.rawValue)" }
-                    + ["undo", "style", "cancel", "done"]
+                toolIDs + ["undo", "style", "cancel", "save", "done"]
             )
         )
         let frames = measurement.frames.values.sorted { $0.minX < $1.minX }
-        XCTAssertEqual(frames.count, 11)
+        XCTAssertEqual(frames.count, toolIDs.count + 5)
         for frame in frames {
             XCTAssertEqual(frame.width, 40, accuracy: 0.01)
             XCTAssertEqual(frame.height, 40, accuracy: 0.01)
             XCTAssertGreaterThanOrEqual(frame.minX, 0)
-            XCTAssertLessThanOrEqual(frame.maxX, 476)
+            XCTAssertLessThanOrEqual(frame.maxX, width)
         }
         for (leading, trailing) in zip(frames, frames.dropFirst()) {
             XCTAssertEqual(trailing.minX - leading.maxX, 2, accuracy: 0.01)

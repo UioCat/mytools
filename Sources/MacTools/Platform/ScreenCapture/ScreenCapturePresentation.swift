@@ -26,6 +26,7 @@ protocol ScreenshotEditing: AnyObject {
         settings: ScreenCaptureSettings,
         onSettingsChange: @escaping (ScreenCaptureSettings) -> Bool,
         onCopy: @escaping (Data) -> Void,
+        onSaved: @escaping () -> Void,
         onCancel: @escaping () -> Void
     )
     func preparedContentView() -> NSView?

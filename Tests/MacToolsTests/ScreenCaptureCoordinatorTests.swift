@@ -41,6 +41,31 @@ final class ScreenCaptureCoordinatorTests: XCTestCase {
     }
 
     @MainActor
+    func testSavedScreenshotEndsSessionWithoutWritingPasteboardAndIgnoresStaleCompletion() async throws {
+        let fixture = try CaptureFixture()
+        fixture.coordinator.start()
+        await waitUntil { fixture.overlay.presentCount == 1 }
+        fixture.overlay.select(fixture.selection, mode: .screenshot)
+        await waitUntil { fixture.editor.savedCompletions.count == 1 }
+        let savedA = fixture.editor.savedCompletions[0]
+        savedA()
+        savedA()
+        XCTAssertFalse(fixture.overlay.isPresented)
+        XCTAssertTrue(fixture.pasteboard.images.isEmpty)
+
+        fixture.coordinator.start()
+        await waitUntil { fixture.overlay.presentCount == 2 }
+        fixture.overlay.select(fixture.selection, mode: .screenshot)
+        await waitUntil { fixture.editor.savedCompletions.count == 2 }
+        savedA()
+        XCTAssertTrue(fixture.overlay.isPresented)
+        fixture.editor.savedCompletions[1]()
+        XCTAssertFalse(fixture.overlay.isPresented)
+        XCTAssertTrue(fixture.pasteboard.images.isEmpty)
+        XCTAssertTrue(fixture.failures.isEmpty)
+    }
+
+    @MainActor
     func testFailedScreenshotCopyDoesNotAcceptDelayedRetryFromOldEditor() async throws {
         let fixture = try CaptureFixture()
         fixture.coordinator.start()
@@ -206,9 +231,14 @@ private final class CaptureOverlay: ScreenSelectionPresenting {
 @MainActor
 private final class CaptureEditor: ScreenshotEditing {
     var completions: [(Data) -> Void] = []
+    var savedCompletions: [() -> Void] = []
     func prepare(image: CGImage, selection: ScreenCaptureSelection, settings: ScreenCaptureSettings,
                  onSettingsChange: @escaping (ScreenCaptureSettings) -> Bool,
-                 onCopy: @escaping (Data) -> Void, onCancel: @escaping () -> Void) { completions.append(onCopy) }
+                 onCopy: @escaping (Data) -> Void, onSaved: @escaping () -> Void,
+                 onCancel: @escaping () -> Void) {
+        completions.append(onCopy)
+        savedCompletions.append(onSaved)
+    }
     func preparedContentView() -> NSView? { NSView(frame: .zero) }
     func handleEscape(hasMarkedText: Bool) -> ScreenshotEditorEscapeAction { .cancelSession }
     func dismiss() {}
