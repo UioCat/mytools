@@ -192,6 +192,12 @@ scripts/rebuild_and_run_app.sh
 
 `package_app.sh` 默认生成隔离 Bundle ID 的 ad-hoc `MacTools Dev`。稳定包必须显式使用 `MACOS_SIGNING_MODE=stable`，并且只接受仓库固定的 `MacTools Release Signing` 证书及指纹；不会自动选择 Apple Development，也不会回退到 ad-hoc。公开证书只包含项目通用名、公钥和密码学元数据，不包含姓名、邮箱或 Apple Team 标识。发布只使用现有 `SPARKLE_PRIVATE_KEY`：GitHub Runner 通过 HKDF-SHA256 用途隔离派生临时 P-256 代码签名子私钥，不需新增证书或密码 Secret，标签发布仍只需 Git Push。
 
+本机缺少开发工具或固定签名身份、但只需要重新打包本地安装时，可由仓库所有者在 `main`
+手动运行 `Anonymous signing preflight`，填写安装包版本。流程先执行完整测试和严格并发构建，
+再生成固定身份签名的 `mactools-signed-app` 临时产物；包内的 `MacTools-build.json` 记录源码提交、
+版本、构建号和可执行文件 SHA-256。确认同一次运行的两个 job 全部成功后才可下载安装。
+该入口不创建标签或 GitHub Release，不改变正式发布入口，也不修改本机开发环境。
+
 维护者发布稳定版本时，按 [GitHub Release 发布指南](docs/release-guide.md) 完成版本判断、签名预检、标签发布和公开资产复核。
 
 ```sh

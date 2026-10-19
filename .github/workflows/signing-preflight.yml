@@ -1,6 +1,13 @@
 name: Anonymous signing preflight
 
 on:
+  workflow_dispatch:
+    inputs:
+      app_version:
+        description: '本地安装包版本（不创建 Release）'
+        required: true
+        default: '0.8.0'
+        type: string
   push:
     branches:
       - codex/anonymous-signing-preflight
@@ -12,9 +19,10 @@ jobs:
   build-signed-app:
     if: >-
       github.actor == github.repository_owner &&
-      github.ref == 'refs/heads/codex/anonymous-signing-preflight'
+      ((github.event_name == 'push' && github.ref == 'refs/heads/codex/anonymous-signing-preflight') ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: macos-26
-    timeout-minutes: 10
+    timeout-minutes: 30
 
     steps:
       - name: Require GitHub-hosted runner
@@ -27,6 +35,22 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Validate build version
+        env:
+          REQUESTED_VERSION: ${{ inputs.app_version || '0.0.1' }}
+        run: |
+          BUILD_NUMBER="$(scripts/macos_build_number.sh "$REQUESTED_VERSION")"
+          printf 'MACOS_APP_VERSION=%s\n' "$REQUESTED_VERSION" >> "$GITHUB_ENV"
+          printf 'MACOS_BUILD_NUMBER=%s\n' "$BUILD_NUMBER" >> "$GITHUB_ENV"
+
+      - name: Run all tests before local installation build
+        if: github.event_name == 'workflow_dispatch'
+        run: swift test --parallel --num-workers 4
+
+      - name: Check strict concurrency before local installation build
+        if: github.event_name == 'workflow_dispatch'
+        run: swift build --product MacTools -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency
+
       - name: Import anonymous signing identity
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
@@ -35,15 +59,25 @@ jobs:
       - name: Build stable signed app
         env:
           MACOS_SIGNING_MODE: stable
-          MACOS_APP_VERSION: 0.0.1
-          MACOS_BUILD_NUMBER: 1
         run: scripts/package_app.sh
 
       - name: Retire local signing identity
         run: scripts/ci/cleanup_anonymous_signing_identity.sh ephemeral
 
-      - name: Archive signed app
-        run: tar -czf "$RUNNER_TEMP/MacTools-signed-app.tar.gz" -C build MacTools.app
+      - name: Record build provenance and archive signed app
+        run: |
+          python3 - <<'PYTHON'
+          import hashlib, json, os
+          from pathlib import Path
+          manifest = {
+              "source_revision": os.environ["GITHUB_SHA"],
+              "app_version": os.environ["MACOS_APP_VERSION"],
+              "build_number": os.environ["MACOS_BUILD_NUMBER"],
+              "executable_sha256": hashlib.sha256(Path("build/MacTools.app/Contents/MacOS/MacTools").read_bytes()).hexdigest(),
+          }
+          Path("build/MacTools-build.json").write_text(json.dumps(manifest, indent=2) + "\n")
+          PYTHON
+          tar -czf "$RUNNER_TEMP/MacTools-signed-app.tar.gz" -C build MacTools.app MacTools-build.json
 
       - name: Upload signed app
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
@@ -101,3 +135,17 @@ jobs:
           ! grep -q '^Signature=adhoc$' <<<"$SIGNATURE_DETAILS"
           ! grep -Eqi '@|Apple Development|Developer ID' <<<"$SIGNATURE_DETAILS"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' build/MacTools.app/Contents/Info.plist)" = 'local.mactools.mvp'
+
+      - name: Verify source revision version and executable digest
+        run: |
+          python3 - <<'PYTHON'
+          import hashlib, json, os, plistlib
+          from pathlib import Path
+          manifest = json.loads(Path("build/MacTools-build.json").read_text())
+          app = Path("build/MacTools.app/Contents")
+          info = plistlib.loads((app / "Info.plist").read_bytes())
+          assert manifest["source_revision"] == os.environ["GITHUB_SHA"]
+          assert manifest["app_version"] == info["CFBundleShortVersionString"]
+          assert manifest["build_number"] == info["CFBundleVersion"]
+          assert manifest["executable_sha256"] == hashlib.sha256((app / "MacOS/MacTools").read_bytes()).hexdigest()
+          PYTHON
