@@ -31,6 +31,7 @@
 | 剪贴板查询、分页、缓存或自动粘贴 | `CLIPBOARD-PAGING-001`、`CLIPBOARD-CACHE-001`、`PASTE-FOCUS-001`，按直接影响选择 |
 | 设置异步保存、外观或快捷键注册 | `SETTINGS-SAVE-001`、`APPEARANCE-DRAFT-001`、`SHORTCUT-SAVE-001`，按直接影响选择 |
 | 截图导出或录制资源生命周期 | `CAPTURE-EXPORT-001`、`CAPTURE-SESSION-001` 及现有截图回归 |
+| 翻译连接设置或请求格式 | `TRANSLATION-CONNECTION-001`、`SETTINGS-SAVE-001`、`PANEL-SURFACE-001`、`PANEL-FOCUS-001` |
 | 翻译输入或请求生命周期 | `TRANSLATION-IME-001`、`TRANSLATION-REQUEST-001`、`TEXT-EDIT-001` |
 | 权限监听恢复、权限整理或文件动作 | `PERMISSION-RECOVERY-001`、`PERMISSION-RESET-001`、`RIGHT-CLICK-FILE-001`，按直接影响选择 |
 
@@ -125,6 +126,7 @@
 | `SETTINGS-SAVE-001` 保存交错 | 暂停合成凭据保存，期间改变其他类别或合并远端设置，再恢复保存。只提交本次翻译字段，其他类别保留最新值；同类别较旧完成不覆盖较新保存，旧加载错误不清除新凭据状态。较早密钥写入成功、较新写入失败时保留已提交密钥；旧保存取消和偏好失败不能把可用密钥标成不可用，未编辑密钥保存不能掩盖真实不可用状态。窗口布局注册失败不持久化，持久化失败恢复原快捷键。使用临时加密信封与可控 continuation，不调用真实 Keychain。 |
 | `APPEARANCE-DRAFT-001` 隐藏外观草稿 | 打开通用设置后切换分类，隐藏期间更新外观，再返回通用。选择器显示最新外观，刷新本身不保存；保存失败恢复当前值，其他类别草稿不被重建清空。原生 SwiftUI 宿主测试补充实际明暗背景检查。 |
 | `SHORTCUT-SAVE-001` 快捷键一致性 | 一个布局有 A、B 两个绑定时编辑主绑定为 C，保留 C、B；清除主绑定保留 B。不支持的按键不能被捕获保存，新增或修改的绑定注册失败时给出提示并保留旧快捷键。启动时旧配置包含不支持项或被占用项，其他有效工具仍可启动；未变化的不可用绑定不阻断布局显示/隐藏或其他有效绑定保存。将不可用按键分配到不同动作仍须验证注册成功；修改或移除遗留失败绑定后持久化失败，须恢复原有效绑定与处理器，不留下未保存的快捷键。回滚时原有效绑定再次注册失败，解除占用后重新应用原配置须恢复，不得归入允许忽略的遗留失败。正常重复应用配置不重复注销注册。 |
+| `TRANSLATION-CONNECTION-001` 自定义连接 | 设置 > 翻译可选择“百炼翻译模型”或“通用聊天模型”，并填写模型 ID 和完整 Endpoint（含 /chat/completions）。使用合成内容及测试服务验证：百炼格式仍发送 translation_options，通用格式发送翻译提示词且不携带百炼参数；保存后主翻译和超级右键的新请求立即使用新配置，关闭重开及重启后保持。空模型、相对 URL、非 HTTPS 远程地址、含用户名密码或 fragment 的 URL 不允许保存，且不覆盖原配置或凭据；本机 localhost/127.0.0.1/IPv6 回环允许 HTTP。恢复百炼默认配置仅修改草稿，点击保存后生效；保存期间禁止重复提交和继续编辑。最小/放大尺寸、明暗背景、长地址、Tab 导航、外部点击和 Escape 均正常。不得使用真实 API Key 或用户文本作为测试证据。 |
 | `TRANSLATION-IME-001` 组合态确认 | 中文输入法拼音组合期间按 Return，只确认候选，不提交翻译；非组合态 Return 提交一次，Shift+Return 换行。重复关闭重开、撤销和选区编辑，保持 `TEXT-EDIT-001`；记录实际输入法，原生 `setMarkedText` 测试不替代输入法实测。 |
 | `TRANSLATION-REQUEST-001` 请求取消 | 提交合成文本后离开翻译页，再打开并发起新请求。取消不显示网络错误，旧请求迟到不得更新新请求结果；正常成功、网络失败、非 JSON HTTP 错误、空译文和损坏 JSON 都有明确结果。测试使用注入 HTTP，不传真实凭据或用户文本。 |
 | `PERMISSION-RECOVERY-001` 监听恢复 | 打包应用初次缺权限安装监听失败，授权后回到应用刷新；仅在监听缺失时重试，有效监听不因普通激活重启。补充撤销期间应用不激活、重新授权后首次激活的路径，核验已有 tap 被系统停用的情况。撤销、失败重试和系统要求重启分别记录；短按仍开系统菜单。自动化使用注入 checker/tap，不依赖当前 TCC。 |
@@ -249,7 +251,9 @@ AppKit 测试采用 SwiftPM 隔离执行，必须运行全部发现的测试并�
 - After a successful directional layout, manually move the window away from the target edge and press the same shortcut; confirm it returns to the current display's requested edge before any cross-display movement.
 - Put a Chrome window in `右 1/3`, then trigger `右半屏` and `满屏` at least 20 times each. Confirm every result reaches both the target position and width, with no “position changed but one-third width remained” state. Repeat with a native AppKit app, then rapidly alternate `右 1/3`、`右半屏`、`满屏` and confirm an older delayed request never overwrites the latest layout.
 - 打开设置，在超级右键中拖动长按响应滑块到 `250 毫秒`、`300 毫秒` 和 `350 毫秒`；确认按钮可随拖动移动，松手后保存，并改变长按右键触发速度。
-- Open settings and confirm the translation section shows Aliyun Bailian, model `qwen-mt-flash`, and a masked API Key after saving.
+- Open settings and confirm the translation section defaults to the Bailian translation format and model `qwen-mt-flash`, supports the generic chat format with an editable model and complete Endpoint, and masks the API Key after saving.
+- Run `swift test --filter 'TranslationConnectionSettingsTests|TranslationAPIKeyEnabledTests|TranslationServiceTests|TranslationHTTPFailureTests|TranslationSettingsSaveTests|TranslationWorkspaceContentTests|RuntimeTranslationRequestControllerTests|SuperPanelContentTests|SettingsStoreTests'` and `swift test`. Follow `TRANSLATION-CONNECTION-001` for packaged UI and connection validation.
+- 2026-10-19 本地验证：16 项实际核心代码隔离诊断、保存协调器诊断、明文/安全原生 API Key 禁用与恢复诊断通过，翻译设置编辑器局部类型检查通过。完整 SwiftPM 测试与严格构建受 PackageDescription 链接不匹配和 macOS 26 SDK 缺失阻断；稳定打包缺少受信任签名，开发身份启动因正式身份正在运行而被脚本拒绝。尚未完成打包应用的明暗背景、尺寸、焦点及真实服务检查；隔离诊断不替代这些实测。
 - Upgrade an existing default Bailian configuration using `qwen-mt-turbo`; confirm settings load `qwen-mt-flash`, saving and relaunching preserves it, and translation still works. Custom models, providers, and endpoints must remain unchanged.
 - Click the API Key eye button; confirm the saved key can be revealed and hidden again.
 - Long right-click selected text before Bailian credentials are configured; confirm the translation service reports unconfigured state.

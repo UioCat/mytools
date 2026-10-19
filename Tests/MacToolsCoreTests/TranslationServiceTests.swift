@@ -150,6 +150,42 @@ final class TranslationServiceTests: XCTestCase {
         XCTAssertEqual(result, .success(TranslationResponse(translatedText: "你好", providerID: "test")))
     }
 
+    func testCustomChatModelUsesTranslationPromptAndOmitsBailianOptions() async throws {
+        let client = RecordingTranslationHTTPClient(response: .success(Self.bailianResponse(text: "你好")))
+        let settings = TranslationSettings(
+            providerID: TranslationRequestFormat.chatCompletions.rawValue,
+            apiKey: "synthetic-placeholder",
+            model: "custom-chat-model",
+            endpointURLString: "https://example.invalid/v1/chat/completions"
+        )
+        let provider = BailianTranslationProvider(configuration: settings.bailianConfiguration, httpClient: client)
+        let result = await provider.translate(.init(text: "hello", sourceLanguage: nil, targetLanguage: "zh"))
+        XCTAssertEqual(result, .success(.init(translatedText: "你好", providerID: "chat-completions")))
+        let sent = try XCTUnwrap(client.requests.first)
+        XCTAssertEqual(sent.url?.absoluteString, settings.endpointURLString)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(sent.httpBody)) as? [String: Any])
+        XCTAssertEqual(json["model"] as? String, "custom-chat-model")
+        XCTAssertNil(json["translation_options"])
+        let messages = try XCTUnwrap(json["messages"] as? [[String: String]])
+        XCTAssertEqual(messages.count, 2)
+        XCTAssertEqual(messages[0]["role"], "system")
+        XCTAssertTrue(messages[0]["content"]?.contains("to Chinese") == true)
+        XCTAssertEqual(messages[1], ["role": "user", "content": "hello"])
+    }
+
+    func testCustomChatModelTranslatesWithExplicitSourceAndTarget() async throws {
+        let client = RecordingTranslationHTTPClient(response: .success(Self.bailianResponse(text: "hello")))
+        let provider = BailianTranslationProvider(configuration: .init(
+            apiKey: "synthetic-placeholder", model: "custom-model",
+            endpointURL: URL(string: "https://example.invalid/chat/completions")!, requestFormat: .chatCompletions
+        ), httpClient: client)
+        _ = await provider.translate(.init(text: "你好", sourceLanguage: "zh", targetLanguage: "en"))
+        let data = try XCTUnwrap(client.requests.first?.httpBody)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let messages = try XCTUnwrap(json["messages"] as? [[String: String]])
+        XCTAssertTrue(messages[0]["content"]?.contains("from Chinese to English") == true)
+    }
+
     private static func bailianResponse(text: String) -> TranslationHTTPResponse {
         TranslationHTTPResponse(
             data: Data(

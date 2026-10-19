@@ -95,7 +95,7 @@ final class RuntimeTranslationRequestControllerTests: XCTestCase {
         controller.submit("hello", settings: settings)
         await waitUntil { await client.pendingCount == 1 }
         await client.complete(0, with: .failure(URLError(.notConnectedToInternet)))
-        await waitUntil { controller.state == .failed("无法连接到百炼服务，请检查网络后重试。") }
+        await waitUntil { controller.state == .failed("无法连接到翻译服务，请检查网络后重试。") }
     }
 
     @MainActor

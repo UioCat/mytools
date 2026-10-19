@@ -15,6 +15,14 @@ final class TranslationWorkspaceContentTests: XCTestCase {
         XCTAssertTrue(content.canSubmit(inputText: "hello"))
     }
 
+    func testCustomServiceStatusAndInvalidConnection() {
+        let configured = TranslationWorkspaceContent(settings: .init(providerID: "chat-completions",
+            apiKey: "synthetic-placeholder"), state: .idle)
+        XCTAssertEqual(configured.headerSubtitle, "通用聊天模型已配置")
+        let invalid = TranslationWorkspaceContent(settings: .init(apiKey: "synthetic-placeholder", model: ""), state: .idle)
+        XCTAssertFalse(invalid.canSubmit(inputText: "hello"))
+    }
+
     func testWorkspaceBlocksSubmitWhenUnconfiguredOrBlank() {
         let unconfigured = TranslationWorkspaceContent(settings: .init(), state: .idle)
         let configured = TranslationWorkspaceContent(settings: TranslationSettings(apiKey: "sk-test"), state: .idle)

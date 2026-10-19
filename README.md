@@ -69,7 +69,8 @@ MacTools 默认不显示 Dock 图标，需要时通过菜单栏或全局快捷�
 
 ### 百炼翻译
 
-- 使用阿里云百炼 `qwen-mt-flash` 模型和 DashScope OpenAI 兼容接口。
+- 默认使用阿里云百炼 `qwen-mt-flash` 模型和 DashScope OpenAI 兼容接口。
+- 设置中可选择百炼翻译模型或通用聊天模型，自行填写模型 ID、API Key 和完整 Endpoint（含 `/chat/completions`）；保存后立即生效。远程服务使用 HTTPS，本机回环服务也支持 HTTP。
 - 自动判断翻译方向：中文译为英文，其他语言译为中文。
 - 原文和译文都可使用 macOS 系统音色朗读，也可以一键复制译文。
 - 使用前需在设置中填写自己的 `DASHSCOPE_API_KEY`。

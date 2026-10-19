@@ -23,7 +23,7 @@ public struct TranslationWorkspaceContent: Equatable {
     }
 
     public var headerSubtitle: String {
-        settings.isConfigured ? "百炼翻译已配置" : "等待百炼 API Key 配置"
+        settings.isConfigured ? "\(settings.requestFormat.title)已配置" : "等待翻译服务配置"
     }
 
     public var helperText: String {
@@ -31,7 +31,7 @@ public struct TranslationWorkspaceContent: Equatable {
             return "输入中文会翻译成英文，输入英文或其他语言会翻译成中文。"
         }
 
-        return "请先在设置的翻译区域填写 DASHSCOPE_API_KEY。"
+        return "请先在设置的翻译区域填写 API Key、模型和 Endpoint。"
     }
 
     public var inputTitle: String {

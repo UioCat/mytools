@@ -10,12 +10,12 @@ final class TranslationHTTPFailureTests: XCTestCase {
     func testHTTPAndInvalidPayloadMatrix() async {
         let cases: [(Int, String, TranslationError)] = [
             (401, #"{"error":{"message":"synthetic provider rejection"}}"#, .providerFailure("synthetic provider rejection")),
-            (503, "<html>synthetic unavailable</html>", .providerFailure("Bailian API returned HTTP 503.")),
-            (429, "{bad JSON", .providerFailure("Bailian API returned HTTP 429.")),
-            (200, #"{"choices":[]}"#, .providerFailure("Bailian API response did not include translated text.")),
-            (200, #"{"choices":[{"message":{"content":""}}]}"#, .providerFailure("Bailian API response did not include translated text.")),
-            (200, "{bad JSON", .providerFailure("Bailian API response could not be decoded.")),
-            (200, #"{"choices":[{"message":{"content":null}}]}"#, .providerFailure("Bailian API response could not be decoded."))
+            (503, "<html>synthetic unavailable</html>", .providerFailure("Translation API returned HTTP 503.")),
+            (429, "{bad JSON", .providerFailure("Translation API returned HTTP 429.")),
+            (200, #"{"choices":[]}"#, .providerFailure("Translation API response did not include translated text.")),
+            (200, #"{"choices":[{"message":{"content":""}}]}"#, .providerFailure("Translation API response did not include translated text.")),
+            (200, "{bad JSON", .providerFailure("Translation API response could not be decoded.")),
+            (200, #"{"choices":[{"message":{"content":null}}]}"#, .providerFailure("Translation API response could not be decoded."))
         ]
         for (status, body, expected) in cases {
             let client = TranslationMatrixHTTPClient(result: .success(.init(data: Data(body.utf8), statusCode: status)))

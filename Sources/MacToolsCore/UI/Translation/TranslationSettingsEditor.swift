@@ -1,4 +1,4 @@
-// 百炼翻译配置和 API Key 草稿编辑界面。
+// 翻译请求格式、连接信息和 API Key 草稿编辑界面。
 // 负责输入校验与保存意图，凭据写入由 Application 层注入。
 
 import AppKit
@@ -9,6 +9,7 @@ struct TranslationSettingsEditor: View {
     let currentSettings: TranslationSettings
     let credentialUnavailable: Bool
     @Binding var apiKey: String
+    @Binding var requestFormat: TranslationRequestFormat
     @Binding var model: String
     @Binding var endpointURLString: String
     @Binding var isAPIKeyRevealed: Bool
@@ -18,7 +19,13 @@ struct TranslationSettingsEditor: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SettingsRow(title: "服务", value: "阿里云百炼")
+            Picker("请求格式", selection: $requestFormat) {
+                ForEach(TranslationRequestFormat.allCases, id: \.self) { format in
+                    Text(format.title).tag(format)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
             SettingsRow(title: "状态", value: credentialStatusText)
 
             VStack(alignment: .leading, spacing: 8) {
@@ -37,13 +44,27 @@ struct TranslationSettingsEditor: View {
                     .overlay(MacToolsGlassTheme.divider)
                     .opacity(0.9)
 
-                labeledTextField(title: "模型", text: $model)
+                labeledTextField(title: "模型", placeholder: "填写服务支持的模型 ID", text: $model)
 
                 Divider()
                     .overlay(MacToolsGlassTheme.divider)
                     .opacity(0.9)
 
-                labeledTextField(title: "Endpoint", text: $endpointURLString)
+                labeledTextField(title: "Endpoint", placeholder: "https://example.com/v1/chat/completions", text: $endpointURLString)
+
+                Text("填写完整请求地址（含 /chat/completions）。API Key 和待翻译文本会发送至该地址。")
+                    .font(.system(size: 12))
+                    .foregroundStyle(MacToolsGlassTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Button("恢复百炼默认配置") {
+                    requestFormat = .bailian
+                    model = TranslationSettings.defaultModel
+                    endpointURLString = TranslationSettings.defaultEndpointURLString
+                    saveMessage = "已恢复默认草稿，点击保存生效"
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(MacToolsGlassTheme.activeBlue)
 
                 HStack(spacing: 10) {
                     Button(action: save) {
@@ -65,6 +86,7 @@ struct TranslationSettingsEditor: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
         }
+        .disabled(isSaving)
     }
 
     private var credentialStatusText: String {
@@ -78,7 +100,7 @@ struct TranslationSettingsEditor: View {
             TranslationAPIKeyEditableField(
                 text: $apiKey,
                 isSecure: TranslationAPIKeyInputMode(isRevealed: isAPIKeyRevealed).usesSecureField,
-                placeholder: "DASHSCOPE_API_KEY",
+                placeholder: "API Key",
                 onCopy: { didCopy in
                     saveMessage = didCopy ? "已复制 API Key" : "没有可复制的 API Key"
                 },
@@ -105,21 +127,20 @@ struct TranslationSettingsEditor: View {
     }
 
     /// 构建并返回 `labeledTextField` 对应的 SwiftUI 界面内容或展示状态。
-    private func labeledTextField(title: String, text: Binding<String>) -> some View {
-        HStack(spacing: 10) {
+    private func labeledTextField(title: String, placeholder: String, text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
             Text(title)
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(MacToolsGlassTheme.textPrimary)
 
-            Spacer(minLength: 12)
-
-            TextField("", text: text)
+            TextField(placeholder, text: text)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
                 .foregroundStyle(MacToolsGlassTheme.textSecondary)
-                .multilineTextAlignment(.trailing)
                 .lineLimit(1)
-                .frame(maxWidth: 190)
+                .accessibilityLabel(Text(title))
+                .padding(8)
+                .background(MacToolsGlassTheme.fieldFill, in: RoundedRectangle(cornerRadius: 8))
         }
     }
 
@@ -146,17 +167,15 @@ struct TranslationSettingsEditor: View {
 
     /// 组装翻译设置草稿并异步保存，保存期间阻止重复提交。
     private func save() {
-        let trimmedEndpoint = endpointURLString.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard URL(string: trimmedEndpoint) != nil else {
-            saveMessage = "Endpoint URL 无效"
-            return
-        }
-
         var updatedSettings = currentSettings
-        updatedSettings.providerID = TranslationSettings.defaultProviderID
+        updatedSettings.requestFormat = requestFormat
         updatedSettings.apiKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         updatedSettings.model = model.trimmingCharacters(in: .whitespacesAndNewlines)
-        updatedSettings.endpointURLString = trimmedEndpoint
+        updatedSettings.endpointURLString = endpointURLString.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let message = updatedSettings.validationMessage {
+            saveMessage = message
+            return
+        }
 
         isSaving = true
         saveMessage = "正在保存…"
@@ -249,6 +268,7 @@ enum TranslationAPIKeyKeyboardCommand: Equatable {
 
 /// 封装 `TranslationAPIKeyEditableField` 在 SwiftUI 展示层中的值语义和相关操作。
 struct TranslationAPIKeyEditableField: NSViewRepresentable {
+    @Environment(\.isEnabled) private var isEnabled
     @Binding var text: String
     let isSecure: Bool
     let placeholder: String
@@ -267,6 +287,7 @@ struct TranslationAPIKeyEditableField: NSViewRepresentable {
         nsView.configure(
             text: text,
             isSecure: isSecure,
+            isEnabled: isEnabled,
             placeholder: placeholder,
             onTextChange: { text = $0 },
             onCopy: onCopy,
@@ -281,6 +302,7 @@ final class TranslationAPIKeyNativeInputView: NSView, NSTextFieldDelegate {
     private var monitor: Any?
     private var isConfiguredAsSecure = false
     private var isEditing = false
+    private var isInputEnabled = true
     private var onTextChange: (String) -> Void = { _ in }
     private var onCopy: (Bool) -> Void = { _ in }
     private var onPaste: (Bool) -> Void = { _ in }
@@ -293,11 +315,18 @@ final class TranslationAPIKeyNativeInputView: NSView, NSTextFieldDelegate {
     func configure(
         text: String,
         isSecure: Bool,
+        isEnabled: Bool = true,
         placeholder: String,
         onTextChange: @escaping (String) -> Void,
         onCopy: @escaping (Bool) -> Void,
         onPaste: @escaping (Bool) -> Void
     ) {
+        isInputEnabled = isEnabled
+        if !isEnabled {
+            // 先停用回调，再结束当前编辑，避免迟到通知改写保存中的草稿。
+            if let field { window?.endEditing(for: field) }
+            isEditing = false
+        }
         self.onTextChange = onTextChange
         self.onCopy = onCopy
         self.onPaste = onPaste
@@ -306,10 +335,13 @@ final class TranslationAPIKeyNativeInputView: NSView, NSTextFieldDelegate {
             replaceField(isSecure: isSecure)
         }
 
+        field?.isEnabled = isEnabled
+        field?.isEditable = isEnabled
+        field?.isSelectable = isEnabled
         field?.placeholderAttributedString = NSAttributedString(
             string: placeholder,
             attributes: [
-                .foregroundColor: NSColor.white.withAlphaComponent(0.32)
+                .foregroundColor: NSColor.placeholderTextColor
             ]
         )
         if field?.stringValue != text {
@@ -333,7 +365,7 @@ final class TranslationAPIKeyNativeInputView: NSView, NSTextFieldDelegate {
 
     /// 标记原生文本框进入编辑状态，使键盘命令只在当前编辑期间生效。
     func controlTextDidBeginEditing(_ notification: Notification) {
-        isEditing = true
+        isEditing = isInputEnabled
     }
 
     /// 标记原生文本框结束编辑。
@@ -343,7 +375,7 @@ final class TranslationAPIKeyNativeInputView: NSView, NSTextFieldDelegate {
 
     /// 将原生文本框的最新内容回传给 SwiftUI 绑定。
     func controlTextDidChange(_ notification: Notification) {
-        guard let field = notification.object as? NSTextField else {
+        guard isInputEnabled, let field = notification.object as? NSTextField else {
             return
         }
 
@@ -378,7 +410,7 @@ final class TranslationAPIKeyNativeInputView: NSView, NSTextFieldDelegate {
         field.drawsBackground = false
         field.focusRingType = .none
         field.font = .systemFont(ofSize: 12)
-        field.textColor = NSColor.white.withAlphaComponent(0.78)
+        field.textColor = NSColor.labelColor.withAlphaComponent(0.78)
         field.alignment = .right
         field.lineBreakMode = .byTruncatingMiddle
         field.cell?.lineBreakMode = .byTruncatingMiddle
@@ -421,6 +453,7 @@ final class TranslationAPIKeyNativeInputView: NSView, NSTextFieldDelegate {
     /// 在 API Key 编辑期间拦截复制、粘贴等命令，并交由注入的处理闭包执行。
     private func handleKeyDown(_ event: NSEvent) -> Bool {
         guard
+            isInputEnabled,
             isEditingAPIKeyField(),
             let command = TranslationAPIKeyKeyboardCommand.command(
                 forKeyCode: event.keyCode,

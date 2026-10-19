@@ -230,6 +230,9 @@ final class TranslationSettingsSaveCoordinator {
         apiKeyWasEdited: Bool,
         dependencies: Dependencies
     ) async throws -> AppSettings {
+        if let message = draft.validationMessage {
+            throw TranslationConfigurationError.invalid(message)
+        }
         saveGeneration += 1
         let generation = saveGeneration
         if apiKeyWasEdited {
@@ -276,7 +279,9 @@ final class TranslationSettingsSaveCoordinator {
             currentAPIKey: savedAPIKey ?? updated.translation.apiKey,
             wasEdited: false
         )
-        translation.providerID = TranslationSettings.defaultProviderID
+        translation.requestFormat = draft.requestFormat
+        translation.model = translation.model.trimmingCharacters(in: .whitespacesAndNewlines)
+        translation.endpointURLString = translation.endpointURLString.trimmingCharacters(in: .whitespacesAndNewlines)
         updated.translation = translation
         // 两种存储不是同一事务；偏好失败时已写入的加密凭据仍然保留。
         try dependencies.persistSettings(updated)
@@ -308,5 +313,13 @@ enum CredentialLoadRequest {
             guard isCurrent() else { return }
             onFailure(error)
         }
+    }
+}
+
+private enum TranslationConfigurationError: LocalizedError {
+    case invalid(String)
+
+    var errorDescription: String? {
+        switch self { case .invalid(let message): return message }
     }
 }

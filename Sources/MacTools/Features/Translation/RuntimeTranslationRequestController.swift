@@ -55,9 +55,9 @@ final class RuntimeTranslationRequestController: ObservableObject {
     private static func message(for error: TranslationError) -> String {
         switch error {
         case .providerNotConfigured:
-            return "请先在设置里填写 DASHSCOPE_API_KEY。"
+            return "请先在设置里配置翻译服务。"
         case .networkUnavailable:
-            return "无法连接到百炼服务，请检查网络后重试。"
+            return "无法连接到翻译服务，请检查网络后重试。"
         case .providerFailure(let message):
             return message
         }

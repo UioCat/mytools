@@ -177,11 +177,11 @@ public struct SuperPanelContent: Equatable {
         case (_, .failure(.providerNotConfigured)):
             subtitle = "翻译未配置"
             previewRows.append(
-                .init(label: "提示", value: "在设置里填写 DASHSCOPE_API_KEY 后可显示翻译结果")
+                .init(label: "提示", value: "在设置里配置翻译服务后可显示翻译结果")
             )
         case (_, .failure(.networkUnavailable)):
             subtitle = "翻译失败"
-            previewRows.append(.init(label: "提示", value: "无法连接到百炼服务，请检查网络后重试"))
+            previewRows.append(.init(label: "提示", value: "无法连接到翻译服务，请检查网络后重试"))
         case (_, .failure(.providerFailure(let message))):
             subtitle = "翻译失败"
             previewRows.append(.init(label: "提示", value: message))

@@ -264,6 +264,27 @@ final class TranslationSettingsSaveTests: XCTestCase {
         XCTAssertFalse(runtime.isUnavailable)
     }
 
+    func testCustomConnectionSurvivesSaveWithoutOverwritingCredential() async throws {
+        let runtime = try makeRuntime()
+        let result = try await runtime.save(.init(providerID: "chat-completions", model: " custom-model ",
+            endpointURLString: " https://example.invalid/v1/chat/completions "), edited: false)
+        XCTAssertEqual(result.translation.requestFormat, .chatCompletions)
+        XCTAssertEqual(result.translation.model, "custom-model")
+        XCTAssertEqual(result.translation.endpointURLString, "https://example.invalid/v1/chat/completions")
+        XCTAssertEqual(result.translation.apiKey, "initial-placeholder")
+    }
+
+    func testInvalidConnectionIsRejectedBeforeCredentialWrite() async throws {
+        let runtime = try makeRuntime()
+        do {
+            _ = try await runtime.save(.init(apiKey: "new-placeholder", endpointURLString: "relative/path"), edited: true)
+            XCTFail("Invalid endpoint should fail")
+        } catch {
+            XCTAssertEqual(runtime.settings.translation.endpointURLString, TranslationSettings.defaultEndpointURLString)
+            XCTAssertEqual(try runtime.credentialStore.readRecord(for: .bailianAPIKey)?.value, "initial-placeholder")
+        }
+    }
+
     private func makeRuntime() throws -> SettingsRuntime {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }

@@ -65,7 +65,7 @@ final class SuperPanelContentTests: XCTestCase {
                     source: .superRightClick
                 )
             ),
-            .init(label: "提示", value: "在设置里填写 DASHSCOPE_API_KEY 后可显示翻译结果")
+            .init(label: "提示", value: "在设置里配置翻译服务后可显示翻译结果")
         ])
         XCTAssertEqual(
             content.actions.map(\.id),

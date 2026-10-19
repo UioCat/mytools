@@ -311,6 +311,19 @@ public enum SuperRightClickResponseSpeed {
     }
 }
 
+/// 请求格式独立于地址和模型，兼容已有百炼设置。
+public enum TranslationRequestFormat: String, CaseIterable, Sendable {
+    case bailian = "bailian"
+    case chatCompletions = "chat-completions"
+
+    public var title: String {
+        switch self {
+        case .bailian: return "百炼翻译模型"
+        case .chatCompletions: return "通用聊天模型"
+        }
+    }
+}
+
 /// 封装 `TranslationSettings` 在设置与凭据领域中的值语义和相关操作。
 public struct TranslationSettings: Codable, Equatable, Sendable {
     public static let defaultProviderID = "bailian"
@@ -335,8 +348,34 @@ public struct TranslationSettings: Codable, Equatable, Sendable {
         self.endpointURLString = endpointURLString
     }
 
+    public var requestFormat: TranslationRequestFormat {
+        get { TranslationRequestFormat(rawValue: providerID) ?? .bailian }
+        set { providerID = newValue.rawValue }
+    }
+
+    /// 保存与运行时共用校验，避免相对地址或不完整模型进入网络层。
+    public var validationMessage: String? {
+        if model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "请填写模型名称"
+        }
+        let endpoint = endpointURLString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !endpoint.contains(where: { $0.isWhitespace }),
+              let parts = URLComponents(string: endpoint),
+              let host = parts.host, !host.isEmpty,
+              parts.user == nil, parts.password == nil, parts.fragment == nil,
+              parts.url != nil else {
+            return "请填写完整的 Endpoint URL"
+        }
+        let isLoopback = ["localhost", "127.0.0.1", "[::1]"].contains(host.lowercased())
+        guard parts.scheme?.lowercased() == "https"
+                || (parts.scheme?.lowercased() == "http" && isLoopback) else {
+            return "Endpoint 须使用 HTTPS；本机服务可使用 HTTP"
+        }
+        return nil
+    }
+
     public var isConfigured: Bool {
-        !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && validationMessage == nil
     }
 
     /// 计算并返回 `resolvingAPIKey` 对应的设置与凭据领域数据或状态结果。
@@ -348,14 +387,15 @@ public struct TranslationSettings: Codable, Equatable, Sendable {
     }
 
     public var bailianConfiguration: BailianTranslationConfiguration? {
-        guard isConfigured, let endpointURL = URL(string: endpointURLString) else {
+        guard isConfigured, let endpointURL = URL(string: endpointURLString.trimmingCharacters(in: .whitespacesAndNewlines)) else {
             return nil
         }
 
         return BailianTranslationConfiguration(
             apiKey: apiKey.trimmingCharacters(in: .whitespacesAndNewlines),
             model: model.trimmingCharacters(in: .whitespacesAndNewlines),
-            endpointURL: endpointURL
+            endpointURL: endpointURL,
+            requestFormat: requestFormat
         )
     }
 
