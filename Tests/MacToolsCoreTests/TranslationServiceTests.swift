@@ -186,6 +186,26 @@ final class TranslationServiceTests: XCTestCase {
         XCTAssertTrue(messages[0]["content"]?.contains("from Chinese to English") == true)
     }
 
+    func testDeepSeekBaseURLSendsGenericRequestWithoutAliyunHostOrOptions() async throws {
+        let client = RecordingTranslationHTTPClient(response: .success(Self.bailianResponse(text: "评审")))
+        // 复现旧版固定 providerID，用户只修改地址、模型和密钥的场景。
+        let settings = TranslationSettings(apiKey: "synthetic-deepseek-placeholder", model: "deepseek-flash",
+            endpointURLString: "https://api.deepseek.com")
+        let service = TranslationService(provider: BailianTranslationProvider(configuration: settings.bailianConfiguration, httpClient: client))
+        let result = await service.translateAutomatically("Review")
+        XCTAssertEqual(result, .success(.init(translatedText: "评审", providerID: "chat-completions")))
+        let request = try XCTUnwrap(client.requests.first)
+        XCTAssertEqual(request.url?.absoluteString, "https://api.deepseek.com/chat/completions")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer synthetic-deepseek-placeholder")
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
+        XCTAssertEqual(json["model"] as? String, "deepseek-flash")
+        XCTAssertNil(json["translation_options"])
+        let messages = try XCTUnwrap(json["messages"] as? [[String: String]])
+        XCTAssertEqual(messages[0]["role"], "system")
+        XCTAssertTrue(messages[0]["content"]?.contains("to Chinese") == true)
+        XCTAssertEqual(messages[1], ["role": "user", "content": "Review"])
+    }
+
     private static func bailianResponse(text: String) -> TranslationHTTPResponse {
         TranslationHTTPResponse(
             data: Data(

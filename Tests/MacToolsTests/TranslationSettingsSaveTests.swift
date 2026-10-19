@@ -257,7 +257,7 @@ final class TranslationSettingsSaveTests: XCTestCase {
         await runtime.writer.waitForRequest("")
         runtime.writer.succeed("")
         let result = try await save.value
-        XCTAssertEqual(result.translation.providerID, "bailian")
+        XCTAssertEqual(result.translation.providerID, "chat-completions")
         XCTAssertEqual(result.translation.apiKey, "")
         XCTAssertEqual(try runtime.credentialStore.readRecord(for: .bailianAPIKey)?.state, .deleted)
         XCTAssertEqual(try runtime.credentialStore.readRecord(for: .bailianAPIKey)?.clock.counter, 2)
@@ -283,6 +283,15 @@ final class TranslationSettingsSaveTests: XCTestCase {
             XCTAssertEqual(runtime.settings.translation.endpointURLString, TranslationSettings.defaultEndpointURLString)
             XCTAssertEqual(try runtime.credentialStore.readRecord(for: .bailianAPIKey)?.value, "initial-placeholder")
         }
+    }
+
+    func testDeepSeekSaveNormalizesLegacyProviderAndPreservesEditableBaseURL() async throws {
+        let runtime = try makeRuntime()
+        let result = try await runtime.save(.init(model: "deepseek-flash", endpointURLString: "https://api.deepseek.com"), edited: false)
+        XCTAssertEqual(result.translation.providerID, "chat-completions")
+        XCTAssertEqual(result.translation.requestEndpointURL?.absoluteString, "https://api.deepseek.com/chat/completions")
+        XCTAssertEqual(result.translation.endpointURLString, "https://api.deepseek.com")
+        XCTAssertEqual(result.translation.apiKey, "initial-placeholder")
     }
 
     private func makeRuntime() throws -> SettingsRuntime {

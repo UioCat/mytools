@@ -348,9 +348,24 @@ public struct TranslationSettings: Codable, Equatable, Sendable {
         self.endpointURLString = endpointURLString
     }
 
+    /// Qwen-MT 使用专用翻译参数；其他模型使用通用 Chat Completions。
+    /// 旧版 providerID 固定为 bailian，不能据此把自定义模型继续发成百炼请求。
     public var requestFormat: TranslationRequestFormat {
-        get { TranslationRequestFormat(rawValue: providerID) ?? .bailian }
-        set { providerID = newValue.rawValue }
+        model.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("qwen-mt-")
+            ? .bailian : .chatCompletions
+    }
+
+    /// 接受常见 Base URL，同时保留已有的完整自定义请求路径。
+    public var requestEndpointURL: URL? {
+        guard validationMessage == nil,
+              var parts = URLComponents(string: endpointURLString.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            return nil
+        }
+        let path = parts.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if path.isEmpty || path == "v1" || path.hasSuffix("/v1") || path == "beta" {
+            parts.path = (path.isEmpty ? "" : "/" + path) + "/chat/completions"
+        }
+        return parts.url
     }
 
     /// 保存与运行时共用校验，避免相对地址或不完整模型进入网络层。
@@ -387,7 +402,7 @@ public struct TranslationSettings: Codable, Equatable, Sendable {
     }
 
     public var bailianConfiguration: BailianTranslationConfiguration? {
-        guard isConfigured, let endpointURL = URL(string: endpointURLString.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+        guard isConfigured, let endpointURL = requestEndpointURL else {
             return nil
         }
 

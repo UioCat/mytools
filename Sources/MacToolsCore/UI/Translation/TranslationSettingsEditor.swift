@@ -9,7 +9,7 @@ struct TranslationSettingsEditor: View {
     let currentSettings: TranslationSettings
     let credentialUnavailable: Bool
     @Binding var apiKey: String
-    @Binding var requestFormat: TranslationRequestFormat
+    @Binding var servicePreset: TranslationServicePreset
     @Binding var model: String
     @Binding var endpointURLString: String
     @Binding var isAPIKeyRevealed: Bool
@@ -19,14 +19,20 @@ struct TranslationSettingsEditor: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("请求格式", selection: $requestFormat) {
-                ForEach(TranslationRequestFormat.allCases, id: \.self) { format in
-                    Text(format.title).tag(format)
+            Picker("服务", selection: Binding(
+                get: { servicePreset },
+                set: { preset in applyPreset(preset) }
+            )) {
+                ForEach(TranslationServicePreset.allCases, id: \.self) { preset in
+                    Text(preset.title).tag(preset)
                 }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
             SettingsRow(title: "状态", value: credentialStatusText)
+            if currentSettings.isConfigured {
+                SettingsRow(title: "当前生效", value: "\(currentSettings.requestEndpointURL?.host ?? "") · \(currentSettings.model)")
+            }
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
@@ -50,17 +56,15 @@ struct TranslationSettingsEditor: View {
                     .overlay(MacToolsGlassTheme.divider)
                     .opacity(0.9)
 
-                labeledTextField(title: "Endpoint", placeholder: "https://example.com/v1/chat/completions", text: $endpointURLString)
+                labeledTextField(title: "Endpoint / Base URL", placeholder: "https://api.deepseek.com 或完整请求地址", text: $endpointURLString)
 
-                Text("填写完整请求地址（含 /chat/completions）。API Key 和待翻译文本会发送至该地址。")
+                Text("支持基础地址（如 https://api.deepseek.com、以 /v1 结尾的地址）或完整请求地址。切换服务后请填写对应 API Key，点击保存生效。")
                     .font(.system(size: 12))
                     .foregroundStyle(MacToolsGlassTheme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Button("恢复百炼默认配置") {
-                    requestFormat = .bailian
-                    model = TranslationSettings.defaultModel
-                    endpointURLString = TranslationSettings.defaultEndpointURLString
+                    applyPreset(.bailian)
                     saveMessage = "已恢复默认草稿，点击保存生效"
                 }
                 .buttonStyle(.plain)
@@ -165,13 +169,24 @@ struct TranslationSettingsEditor: View {
         .accessibilityLabel(Text(help))
     }
 
+    private func applyPreset(_ preset: TranslationServicePreset) {
+        servicePreset = preset
+        var draft = currentSettings
+        draft.model = model
+        draft.endpointURLString = endpointURLString
+        let updated = preset.applying(to: draft)
+        model = updated.model
+        endpointURLString = updated.endpointURLString
+        saveMessage = "已选择\(preset.title)，填写对应 API Key 后点击保存"
+    }
+
     /// 组装翻译设置草稿并异步保存，保存期间阻止重复提交。
     private func save() {
         var updatedSettings = currentSettings
-        updatedSettings.requestFormat = requestFormat
         updatedSettings.apiKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         updatedSettings.model = model.trimmingCharacters(in: .whitespacesAndNewlines)
         updatedSettings.endpointURLString = endpointURLString.trimmingCharacters(in: .whitespacesAndNewlines)
+        updatedSettings.providerID = updatedSettings.requestFormat.rawValue
         if let message = updatedSettings.validationMessage {
             saveMessage = message
             return

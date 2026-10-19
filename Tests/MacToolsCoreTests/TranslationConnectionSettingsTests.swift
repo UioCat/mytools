@@ -2,10 +2,10 @@ import XCTest
 @testable import MacToolsCore
 
 final class TranslationConnectionSettingsTests: XCTestCase {
-    func testLegacySettingsKeepBailianFormatAndCustomConnection() throws {
+    func testLegacyCustomModelUsesGenericFormatAndKeepsConnection() throws {
         let data = Data(#"{"model":"custom-mt-model","endpointURLString":"https://example.invalid/translate"}"#.utf8)
         let settings = try JSONDecoder().decode(TranslationSettings.self, from: data)
-        XCTAssertEqual(settings.requestFormat, .bailian)
+        XCTAssertEqual(settings.requestFormat, .chatCompletions)
         XCTAssertEqual(settings.model, "custom-mt-model")
         XCTAssertEqual(settings.endpointURLString, "https://example.invalid/translate")
         let defaults = try JSONDecoder().decode(TranslationSettings.self, from: Data("{}".utf8))
@@ -48,4 +48,49 @@ final class TranslationConnectionSettingsTests: XCTestCase {
             XCTAssertEqual(settings.bailianConfiguration?.model, "custom-model")
         }
     }
+    func testBaseURLNormalizationAndExistingCustomPaths() {
+        let cases = [
+            ("https://api.deepseek.com", "https://api.deepseek.com/chat/completions"),
+            ("https://api.deepseek.com/", "https://api.deepseek.com/chat/completions"),
+            ("https://api.deepseek.com/v1", "https://api.deepseek.com/v1/chat/completions"),
+            ("https://api.deepseek.com/v1/", "https://api.deepseek.com/v1/chat/completions"),
+            ("https://example.invalid/compatible-mode/v1", "https://example.invalid/compatible-mode/v1/chat/completions"),
+            ("https://example.invalid/v1/chat/completions", "https://example.invalid/v1/chat/completions"),
+            ("https://example.invalid/custom-translation", "https://example.invalid/custom-translation")
+        ]
+        for (input, expected) in cases {
+            let settings = TranslationSettings(apiKey: "synthetic-placeholder", model: "custom-chat-model", endpointURLString: input)
+            XCTAssertEqual(settings.requestEndpointURL?.absoluteString, expected)
+            XCTAssertEqual(settings.bailianConfiguration?.endpointURL.absoluteString, expected)
+        }
+    }
+
+    func testLegacyBailianProviderIDDoesNotForceDeepSeekIntoTranslationProtocol() throws {
+        let data = Data(#"{"providerID":"bailian","model":"deepseek-flash","endpointURLString":"https://api.deepseek.com"}"#.utf8)
+        let settings = try JSONDecoder().decode(TranslationSettings.self, from: data)
+        XCTAssertEqual(settings.requestFormat, .chatCompletions)
+        XCTAssertEqual(settings.requestEndpointURL?.host, "api.deepseek.com")
+        XCTAssertEqual(TranslationServicePreset(settings: settings), .deepSeek)
+        XCTAssertEqual(TranslationSettings().requestFormat, .bailian)
+        XCTAssertEqual(TranslationSettings(model: "qwen-mt-plus").requestFormat, .bailian)
+    }
+
+    func testServicePresetsPopulateEditableDraftWithoutChangingKeyOrSavedSettings() {
+        let original = TranslationSettings(apiKey: "synthetic-placeholder")
+        let deepSeek = TranslationServicePreset.deepSeek.applying(to: original)
+        XCTAssertEqual(deepSeek.model, "deepseek-flash")
+        XCTAssertEqual(deepSeek.requestEndpointURL?.absoluteString, "https://api.deepseek.com/chat/completions")
+        XCTAssertEqual(deepSeek.requestFormat, .chatCompletions)
+        XCTAssertEqual(deepSeek.apiKey, original.apiKey)
+        XCTAssertEqual(original.endpointURLString, TranslationSettings.defaultEndpointURLString)
+        var edited = deepSeek
+        edited.model = "gateway-model-alias"
+        edited.endpointURLString = "https://example.invalid/v1"
+        XCTAssertEqual(TranslationServicePreset.custom.applying(to: edited), edited)
+        XCTAssertEqual(TranslationServicePreset(settings: edited), .custom)
+        let defaults = TranslationServicePreset.bailian.applying(to: edited)
+        XCTAssertEqual(defaults.model, TranslationSettings.defaultModel)
+        XCTAssertEqual(defaults.requestFormat, .bailian)
+    }
+
 }

@@ -128,6 +128,23 @@ final class RuntimeTranslationRequestControllerTests: XCTestCase {
     }
 
     @MainActor
+    func testDeepSeekPresetReachesHTTPWithNewHostModelAndGenericBody() async throws {
+        let client = SuspendedRuntimeTranslationHTTPClient()
+        let controller = makeController(client)
+        let configured = TranslationServicePreset.deepSeek.applying(to: .init(apiKey: "synthetic-deepseek-placeholder"))
+        XCTAssertTrue(controller.submit("Review", settings: configured))
+        await waitUntil { await client.pendingCount == 1 }
+        let requests = await client.requests
+        let request = try XCTUnwrap(requests.first)
+        XCTAssertEqual(request.url?.absoluteString, "https://api.deepseek.com/chat/completions")
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
+        XCTAssertEqual(body["model"] as? String, "deepseek-flash")
+        XCTAssertNil(body["translation_options"])
+        await client.complete(0, with: .success(response("评审")))
+        await waitUntil { controller.state == .translated("评审") }
+    }
+
+    @MainActor
     private func makeController(_ client: SuspendedRuntimeTranslationHTTPClient) -> RuntimeTranslationRequestController {
         RuntimeTranslationRequestController { configuration in
             BailianTranslationProvider(configuration: configuration, httpClient: client)
@@ -153,6 +170,7 @@ final class RuntimeTranslationRequestControllerTests: XCTestCase {
 
 private actor SuspendedRuntimeTranslationHTTPClient: TranslationHTTPClient {
     var requestCount = 0
+    var requests: [URLRequest] = []
     var completedCount = 0
     var cancelledRequests: [Int] = []
     var continuations: [Int: CheckedContinuation<TranslationHTTPResponse, Error>] = [:]
@@ -161,6 +179,7 @@ private actor SuspendedRuntimeTranslationHTTPClient: TranslationHTTPClient {
     func send(_ request: URLRequest) async throws -> TranslationHTTPResponse {
         let index = requestCount
         requestCount += 1
+        requests.append(request)
         defer {
             completedCount += 1
             if Task.isCancelled { cancelledRequests.append(index) }

@@ -39,7 +39,7 @@ public struct SettingsView: View {
     private let defaultClipboardCacheDirectory: URL
     private let presentation: ToolModulePresentation
     @State private var translationAPIKey: String
-    @State private var translationRequestFormat: TranslationRequestFormat
+    @State private var translationServicePreset: TranslationServicePreset
     @State private var translationModel: String
     @State private var translationEndpointURLString: String
     @State private var isTranslationAPIKeyRevealed: Bool
@@ -124,7 +124,7 @@ public struct SettingsView: View {
         self.defaultClipboardCacheDirectory = defaultClipboardCacheDirectory
         self.presentation = presentation
         self._translationAPIKey = State(initialValue: settings.translation.apiKey)
-        self._translationRequestFormat = State(initialValue: settings.translation.requestFormat)
+        self._translationServicePreset = State(initialValue: TranslationServicePreset(settings: settings.translation))
         self._translationModel = State(initialValue: settings.translation.model)
         self._translationEndpointURLString = State(initialValue: settings.translation.endpointURLString)
         self._isTranslationAPIKeyRevealed = State(initialValue: settings.translation.apiKey.isEmpty)
@@ -262,7 +262,7 @@ public struct SettingsView: View {
                         translationAPIKeyIsDirty = true
                     }
                 ),
-                requestFormat: $translationRequestFormat,
+                servicePreset: $translationServicePreset,
                 model: $translationModel,
                 endpointURLString: $translationEndpointURLString,
                 isAPIKeyRevealed: $isTranslationAPIKeyRevealed,

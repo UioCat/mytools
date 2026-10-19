@@ -279,7 +279,7 @@ final class TranslationSettingsSaveCoordinator {
             currentAPIKey: savedAPIKey ?? updated.translation.apiKey,
             wasEdited: false
         )
-        translation.requestFormat = draft.requestFormat
+        translation.providerID = draft.requestFormat.rawValue
         translation.model = translation.model.trimmingCharacters(in: .whitespacesAndNewlines)
         translation.endpointURLString = translation.endpointURLString.trimmingCharacters(in: .whitespacesAndNewlines)
         updated.translation = translation

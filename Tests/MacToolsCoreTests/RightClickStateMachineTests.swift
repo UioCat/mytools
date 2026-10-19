@@ -257,6 +257,28 @@ final class SuperRightClickServiceTests: XCTestCase {
         )
     }
 
+    func testDeepSeekPresetTranslatesSelectedTextWithGenericRequest() async throws {
+        let settings = TranslationServicePreset.deepSeek.applying(to: .init(apiKey: "synthetic-deepseek-placeholder"))
+        let client = DeepSeekRightClickHTTPClient()
+        let service = SuperRightClickService(
+            settings: SuperRightClickSettings(isEnabled: true, longPressMilliseconds: 300),
+            selectionCapture: FakeSelectionCapture(payload: ClipboardPayload(text: "Review")),
+            classifier: ClipboardClassifier(),
+            translationService: TranslationService(provider: BailianTranslationProvider(
+                configuration: settings.bailianConfiguration, httpClient: client))
+        )
+        let captured = await service.handleDecision(.triggerSuperRightClick, sourceApplication: .notes)
+        XCTAssertEqual(captured?.item.text, "Review")
+        let translated = await service.translateText("Review")
+        XCTAssertEqual(translated, .success(.init(translatedText: "评审", providerID: "chat-completions")))
+        let requests = await client.requests
+        let request = try XCTUnwrap(requests.first)
+        XCTAssertEqual(request.url?.absoluteString, "https://api.deepseek.com/chat/completions")
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
+        XCTAssertEqual(body["model"] as? String, "deepseek-flash")
+        XCTAssertNil(body["translation_options"])
+    }
+
     func testHandleDecisionReturnsNilWhenSuperRightClickIsDisabled() async {
         let selectionCapture = FakeSelectionCapture(payload: ClipboardPayload(text: "hello"))
         let translationProvider = RecordingTranslationProvider()
@@ -415,4 +437,13 @@ private extension SuperRightClickSourceApplication {
         bundleIdentifier: "com.apple.finder",
         processIdentifier: 43
     )
+}
+
+private actor DeepSeekRightClickHTTPClient: TranslationHTTPClient {
+    var requests: [URLRequest] = []
+
+    func send(_ request: URLRequest) async throws -> TranslationHTTPResponse {
+        requests.append(request)
+        return .init(data: Data(#"{"choices":[{"message":{"content":"评审"}}]}"#.utf8), statusCode: 200)
+    }
 }
