@@ -28,5 +28,7 @@ final class SystemUsageTests: XCTestCase {
         XCTAssertEqual(MenuBarMetrics.memory.title(cpu: 10, memory: 0), "内存 0%")
         let both: MenuBarMetrics = [.cpu, .memory]
         XCTAssertEqual(both.title(cpu: 10, memory: 90), "CPU 10%  内存 90%")
+        XCTAssertEqual(both.title(cpu: 100, memory: 100, stacked: true), "CPU\t100%\n内存\t100%")
+        XCTAssertEqual(MenuBarMetrics.cpu.title(cpu: 0, memory: 99, stacked: true), "CPU 0%")
     }
 }

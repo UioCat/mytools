@@ -5,8 +5,11 @@ public struct MenuBarMetrics: OptionSet, Sendable {
     public static let cpu = Self(rawValue: 1)
     public static let memory = Self(rawValue: 2)
 
-    public func title(cpu: Int?, memory: Int?) -> String {
+    public func title(cpu: Int?, memory: Int?, stacked: Bool = false) -> String {
         func percent(_ value: Int?) -> String { value.map { "\($0)%" } ?? "–" }
+        if stacked, contains([.cpu, .memory]) {
+            return "CPU\t\(percent(cpu))\n内存\t\(percent(memory))"
+        }
         var parts: [String] = []
         if contains(.cpu) { parts.append("CPU " + percent(cpu)) }
         if contains(.memory) { parts.append("内存 " + percent(memory)) }

@@ -14,7 +14,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         flush: { [environment] in environment.logger.flush() },
         reply: { NSApp.reply(toApplicationShouldTerminate: true) }
     )
-    private lazy var menuBarController = MenuBarController(environment: environment)
+    private lazy var menuBarController = MenuBarController(
+        item: NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    ) { [weak self] target in
+        self?.environment.logger.info("menu selected: \(target.rawValue)")
+        self?.handleHotKey(target)
+    }
     private lazy var hotKeyService = HotKeyService(registrar: CarbonHotKeyRegistrar())
 
     override init() {

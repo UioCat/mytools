@@ -48,6 +48,13 @@ final class TranslationConnectionSettingsTests: XCTestCase {
             XCTAssertEqual(settings.bailianConfiguration?.model, "custom-model")
         }
     }
+    func testSwitchingSchemeRequiresExplicitCredentialEditEvenDuringLoad() {
+        let current = TranslationSettings(endpointURLString: "https://localhost:8000")
+        let draft = TranslationSettings(endpointURLString: "http://localhost:8000/v1")
+        XCTAssertNotNil(draft.saveValidationMessage(replacing: current, apiKeyWasEdited: false))
+        XCTAssertNil(draft.saveValidationMessage(replacing: current, apiKeyWasEdited: true))
+    }
+
     func testBaseURLNormalizationAndExistingCustomPaths() {
         let cases = [
             ("https://api.deepseek.com", "https://api.deepseek.com/chat/completions"),

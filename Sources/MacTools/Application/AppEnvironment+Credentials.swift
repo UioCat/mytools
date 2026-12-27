@@ -230,7 +230,9 @@ final class TranslationSettingsSaveCoordinator {
         apiKeyWasEdited: Bool,
         dependencies: Dependencies
     ) async throws -> AppSettings {
-        if let message = draft.validationMessage {
+        if let message = draft.saveValidationMessage(
+            replacing: dependencies.currentSettings().translation, apiKeyWasEdited: apiKeyWasEdited
+        ) {
             throw TranslationConfigurationError.invalid(message)
         }
         saveGeneration += 1

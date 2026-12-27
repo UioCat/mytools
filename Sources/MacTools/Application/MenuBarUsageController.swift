@@ -27,9 +27,10 @@ final class MenuBarUsageController: NSObject {
     deinit { sampling?.cancel() }
 
     func install(in menu: NSMenu) {
-        for (name, metric) in [("显示 CPU 使用率", MenuBarMetrics.cpu), ("显示内存使用率", .memory)] {
+        for (name, symbol, metric) in [("CPU 使用率", "cpu", MenuBarMetrics.cpu), ("内存使用率", "memorychip", .memory)] {
             let entry = menu.addItem(withTitle: name, action: #selector(toggle(_:)), keyEquivalent: "")
             entry.target = self
+            entry.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
             entry.tag = metric.rawValue
             entry.state = metrics.contains(metric) ? .on : .off
         }
@@ -60,30 +61,32 @@ final class MenuBarUsageController: NSObject {
         sampling?.cancel()
         sampling = nil
         let button = item.button
+        button?.cell?.usesSingleLineMode = !isStacked
+        button?.cell?.wraps = isStacked
+        publish(cpu: nil, memory: nil)
         button?.imagePosition = metrics.isEmpty ? .imageOnly : .imageLeading
-        button?.title = metrics.title(cpu: nil, memory: nil)
         guard !metrics.isEmpty else {
             item.length = NSStatusItem.squareLength
             return
         }
 
         // 按最大读数一次预留宽度，数字变化不引起相邻菜单栏图标移位。
-        let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-        button?.font = font
-        let widest = metrics.title(cpu: 100, memory: 100) as NSString
-        item.length = ceil(widest.size(withAttributes: [.font: font]).width) + 38
+        let widest = readout(cpu: 100, memory: 100)
+        item.length = ceil(widest.size().width) + 38
         guard !screenAsleep else { return }
         sampling = Task.detached(priority: .utility) { [weak self, sampler, metrics] in
             var previous: CPUTime?
-            var lastTitle: String?
+            var lastCPU: Int?
+            var lastMemory: Int?
             while !Task.isCancelled {
                 let ticks = metrics.contains(.cpu) ? sampler.cpu() : nil
                 let memory = metrics.contains(.memory) ? sampler.memory() : nil
-                let title = metrics.title(cpu: ticks?.usage(since: previous), memory: memory)
+                let cpu = ticks?.usage(since: previous)
                 previous = ticks
-                if title != lastTitle {
-                    await self?.publish(title)
-                    lastTitle = title
+                if cpu != lastCPU || memory != lastMemory {
+                    await self?.publish(cpu: cpu, memory: memory)
+                    lastCPU = cpu
+                    lastMemory = memory
                 }
                 do {
                     try await Task.sleep(for: .seconds(3), tolerance: .milliseconds(500))
@@ -92,8 +95,33 @@ final class MenuBarUsageController: NSObject {
         }
     }
 
-    private func publish(_ title: String) {
-        guard !Task.isCancelled else { return }
-        item.button?.title = title
+    private var isStacked: Bool { metrics.contains([.cpu, .memory]) }
+
+    private func readout(cpu: Int?, memory: Int?) -> NSAttributedString {
+        let title = metrics.title(cpu: cpu, memory: memory, stacked: isStacked)
+        guard isStacked else {
+            return NSAttributedString(string: title, attributes: [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+            ])
+        }
+
+        // 两行共用右对齐制表位。状态栏按钮按单行基线定位，双行标题需下移。
+        let style = NSMutableParagraphStyle()
+        style.minimumLineHeight = 10.5
+        style.maximumLineHeight = 10.5
+        style.tabStops = [NSTextTab(textAlignment: .right, location: 57)]
+        return NSAttributedString(string: title, attributes: [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium),
+            .paragraphStyle: style,
+            .baselineOffset: -4
+        ])
+    }
+
+    private func publish(cpu: Int?, memory: Int?) {
+        guard !Task.isCancelled, let button = item.button else { return }
+        button.attributedTitle = readout(cpu: cpu, memory: memory)
+        let description = metrics.isEmpty ? "MacTools" : "MacTools  " + metrics.title(cpu: cpu, memory: memory)
+        button.toolTip = description
+        button.setAccessibilityLabel(description)
     }
 }

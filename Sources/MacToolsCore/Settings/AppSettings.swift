@@ -389,6 +389,20 @@ public struct TranslationSettings: Codable, Equatable, Sendable {
         return nil
     }
 
+    /// API Key 独立异步加载，不能根据当前字段是否为空推断是否有已保存的凭据。
+    public func saveValidationMessage(replacing current: Self, apiKeyWasEdited: Bool) -> String? {
+        if let validationMessage { return validationMessage }
+        guard !apiKeyWasEdited else { return nil }
+        func port(_ url: URL) -> Int { url.port ?? (url.scheme?.lowercased() == "https" ? 443 : 80) }
+        guard let old = current.requestEndpointURL, let new = requestEndpointURL,
+              old.scheme?.lowercased() == new.scheme?.lowercased(),
+              old.host()?.lowercased() == new.host()?.lowercased(),
+              port(old) == port(new) else {
+            return "服务地址已变更，请重新填写或明确清空 API Key"
+        }
+        return nil
+    }
+
     public var isConfigured: Bool {
         !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && validationMessage == nil
     }

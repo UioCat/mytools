@@ -264,13 +264,13 @@ final class TranslationSettingsSaveTests: XCTestCase {
         XCTAssertFalse(runtime.isUnavailable)
     }
 
-    func testCustomConnectionSurvivesSaveWithoutOverwritingCredential() async throws {
+    func testSameOriginPathAndModelChangePreservesCredential() async throws {
         let runtime = try makeRuntime()
         let result = try await runtime.save(.init(providerID: "chat-completions", model: " custom-model ",
-            endpointURLString: " https://example.invalid/v1/chat/completions "), edited: false)
+            endpointURLString: " https://DASHSCOPE.aliyuncs.com:443/v1/chat/completions "), edited: false)
         XCTAssertEqual(result.translation.requestFormat, .chatCompletions)
         XCTAssertEqual(result.translation.model, "custom-model")
-        XCTAssertEqual(result.translation.endpointURLString, "https://example.invalid/v1/chat/completions")
+        XCTAssertEqual(result.translation.endpointURLString, "https://DASHSCOPE.aliyuncs.com:443/v1/chat/completions")
         XCTAssertEqual(result.translation.apiKey, "initial-placeholder")
     }
 
@@ -285,13 +285,38 @@ final class TranslationSettingsSaveTests: XCTestCase {
         }
     }
 
+    func testUneditedCredentialCannotFollowAChangedOrigin() async throws {
+        for address in ["https://api.deepseek.com", "https://dashscope.aliyuncs.com:8443", "https://example.invalid/v1"] {
+            let runtime = try makeRuntime()
+            let previous = runtime.settings.translation
+            let original = try runtime.preferences.rawData()
+            var draft = previous
+            draft.endpointURLString = address
+            do {
+                _ = try await runtime.save(draft, edited: false)
+                XCTFail("跨服务时必须重新填写凭据")
+            } catch {
+                XCTAssertTrue(error.localizedDescription.contains("API Key"))
+            }
+            XCTAssertEqual(runtime.writer.requestCount, 0)
+            XCTAssertEqual(runtime.publishCount, 0)
+            XCTAssertEqual(runtime.settings.translation, previous)
+            XCTAssertEqual(try runtime.preferences.rawData(), original)
+        }
+    }
+
     func testDeepSeekSaveNormalizesLegacyProviderAndPreservesEditableBaseURL() async throws {
         let runtime = try makeRuntime()
-        let result = try await runtime.save(.init(model: "deepseek-flash", endpointURLString: "https://api.deepseek.com"), edited: false)
+        let draft = TranslationSettings(apiKey: "replacement-placeholder", model: "deepseek-flash",
+                                        endpointURLString: "https://api.deepseek.com")
+        let save = Task { try await runtime.save(draft, edited: true) }
+        await runtime.writer.waitForRequest("replacement-placeholder")
+        runtime.writer.succeed("replacement-placeholder")
+        let result = try await save.value
         XCTAssertEqual(result.translation.providerID, "chat-completions")
         XCTAssertEqual(result.translation.requestEndpointURL?.absoluteString, "https://api.deepseek.com/chat/completions")
         XCTAssertEqual(result.translation.endpointURLString, "https://api.deepseek.com")
-        XCTAssertEqual(result.translation.apiKey, "initial-placeholder")
+        XCTAssertEqual(result.translation.apiKey, "replacement-placeholder")
     }
 
     private func makeRuntime() throws -> SettingsRuntime {

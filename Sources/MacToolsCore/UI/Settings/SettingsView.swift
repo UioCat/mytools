@@ -254,6 +254,7 @@ public struct SettingsView: View {
         SettingsSection(title: "翻译", iconName: "character.book.closed") {
             TranslationSettingsEditor(
                 currentSettings: settings.translation,
+                apiKeyWasEdited: translationAPIKeyIsDirty,
                 credentialUnavailable: translationCredentialUnavailable,
                 apiKey: Binding(
                     get: { translationAPIKey },

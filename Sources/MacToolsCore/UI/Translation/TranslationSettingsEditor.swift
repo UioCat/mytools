@@ -7,6 +7,7 @@ import SwiftUI
 /// 封装 `TranslationSettingsEditor` 在 SwiftUI 展示层中的值语义和相关操作。
 struct TranslationSettingsEditor: View {
     let currentSettings: TranslationSettings
+    let apiKeyWasEdited: Bool
     let credentialUnavailable: Bool
     @Binding var apiKey: String
     @Binding var servicePreset: TranslationServicePreset
@@ -187,7 +188,9 @@ struct TranslationSettingsEditor: View {
         updatedSettings.model = model.trimmingCharacters(in: .whitespacesAndNewlines)
         updatedSettings.endpointURLString = endpointURLString.trimmingCharacters(in: .whitespacesAndNewlines)
         updatedSettings.providerID = updatedSettings.requestFormat.rawValue
-        if let message = updatedSettings.validationMessage {
+        if let message = updatedSettings.saveValidationMessage(
+            replacing: currentSettings, apiKeyWasEdited: apiKeyWasEdited
+        ) {
             saveMessage = message
             return
         }
