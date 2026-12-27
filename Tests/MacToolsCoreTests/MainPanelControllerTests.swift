@@ -4,6 +4,31 @@ import XCTest
 @testable import MacToolsCore
 
 final class MainPanelControllerTests: XCTestCase {
+    @MainActor
+    func testScrollbarTrackingDoesNotStartBackgroundDragging() throws {
+        let window = makeResizeWindow()
+        defer { window.orderOut(nil) }
+        let scroll = NSScrollView(frame: NSRect(x: 90, y: 60, width: 500, height: 300))
+        let scroller = TrackingScroller()
+        scroll.scrollerStyle = .legacy
+        scroll.verticalScroller = scroller
+        scroll.hasVerticalScroller = true
+        scroll.documentView = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 2000))
+        window.contentView?.addSubview(scroll)
+        scroll.tile()
+        window.makeKeyAndOrderFront(nil)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        let thumb = scroller.rect(for: .knob)
+        let start = scroller.convert(NSPoint(x: thumb.midX, y: thumb.midY), to: nil)
+        window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(
+            with: .leftMouseDown, location: start, modifierFlags: [], timestamp: 1,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1
+        )))
+        XCTAssertEqual(scroller.movableDuringTracking, false, "拖动滚动条时面板不能跟着移动")
+        XCTAssertFalse(window.isMovableByWindowBackground, "AppKit 不能提前把滑块按下判定为拖窗")
+        XCTAssertFalse(window.isResizeScheduled)
+    }
+
     func testMainPanelCentersOnlyForItsFirstPresentation() {
         XCTAssertEqual(
             MainPanelPositioningPolicy.decision(hasExistingPanel: false),
@@ -487,6 +512,7 @@ final class MainPanelControllerTests: XCTestCase {
         window.backgroundColor = .clear
         window.minSize = NSSize(width: 600, height: 414)
         window.isMovableByWindowBackground = true
+        MainPanelController.configureWindowChrome(window)
         let content = NonMovingPanelContent(frame: NSRect(origin: .zero, size: frame.size))
         window.contentView = content
         MainPanelController.configureRoundedBackingLayer(content)
@@ -526,6 +552,15 @@ final class MainPanelControllerTests: XCTestCase {
         // 冻结生成时的屏幕位置；直接保留 mouseEvent 会随之后的窗口位置重新计算 CGEvent 坐标。
         let snapshot = try XCTUnwrap(source.cgEvent?.copy())
         return try XCTUnwrap(NSEvent(cgEvent: snapshot))
+    }
+}
+
+@MainActor
+private final class TrackingScroller: NSScroller {
+    var movableDuringTracking: Bool?
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) {
+        movableDuringTracking = window?.isMovableByWindowBackground
     }
 }
 

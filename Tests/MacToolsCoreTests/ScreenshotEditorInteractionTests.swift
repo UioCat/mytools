@@ -7,17 +7,29 @@ import XCTest
 final class ScreenshotEditorInteractionTests: XCTestCase {
     @MainActor
     func testSaveButtonExportsAnnotationsAndAllowsRetryWithoutCopying() throws {
+        try exerciseAnnotationExport(pin: false)
+    }
+
+    @MainActor
+    func testPinButtonShowsSameAnnotationsAsPNGWithoutCopying() throws {
+        try exerciseAnnotationExport(pin: true)
+    }
+
+    @MainActor
+    private func exerciseAnnotationExport(pin: Bool) throws {
         let rootSize = CGSize(width: 800, height: 600)
         let imageFrame = CGRect(x: 200, y: 100, width: 400, height: 300)
         let toolbarFrame = CGRect(x: 162, y: 450, width: 476, height: 68)
         let measurement = ScreenshotCompactToolbarMeasurementSink()
         var exports: [Data] = []
         var copied: [Data] = []
+        var pinned: [CGImage] = []
         let image = try makeSolidImage(width: 400, height: 300)
         let editor = ScreenshotEditorView(
             image: image, imageFrame: imageFrame, toolbarFrame: toolbarFrame,
             settings: .defaults, onSettingsChange: { _ in true },
             onCopy: { copied.append($0) },
+            onPin: { pinned.append($0) },
             onSave: { data in
                 exports.append(data)
                 if exports.count == 1 {
@@ -67,14 +79,25 @@ final class ScreenshotEditorInteractionTests: XCTestCase {
         XCTAssertEqual(exports.first, exports.last, "Retry must preserve the committed annotations")
         XCTAssertTrue(copied.isEmpty)
         runMainLoop()
-        let done = try XCTUnwrap(measurement.frames["done"])
+        XCTAssertTrue(pinned.isEmpty)
+        let done = try XCTUnwrap(measurement.frames[pin ? "pin" : "done"])
         sendClick(to: window, swiftUIPoint: compactControlCenter(done, toolbarFrame: toolbarFrame),
                   rootHeight: rootSize.height)
         for _ in 0..<20 {
-            if !copied.isEmpty { break }
+            if !copied.isEmpty || !pinned.isEmpty { break }
             runMainLoop()
         }
-        XCTAssertEqual(copied, Array(exports.prefix(1)))
+        if pin {
+            XCTAssertTrue(copied.isEmpty)
+            XCTAssertEqual(pinned.count, 1)
+            let rendered = try XCTUnwrap(pinned.first)
+            XCTAssertEqual(rendered.width, image.width)
+            XCTAssertEqual(rendered.height, image.height)
+            XCTAssertEqual(try ScreenshotRenderer.pngData(image: rendered, annotations: []), exports.first)
+        } else {
+            XCTAssertTrue(pinned.isEmpty)
+            XCTAssertEqual(copied, Array(exports.prefix(1)))
+        }
     }
 
     @MainActor
@@ -1281,8 +1304,9 @@ final class ScreenshotEditorInteractionTests: XCTestCase {
         _ frame: CGRect,
         toolbarFrame: CGRect
     ) -> CGPoint {
-        let controlCount = toolbarFrame.width < ScreenCaptureEditorToolbarMetrics.ultraCompactBreakpoint ? 8 : 12
-        let layoutWidth = ScreenCaptureEditorToolbarMetrics.contentWidth(controlCount: controlCount)
+        let controlCount = toolbarFrame.width < ScreenCaptureEditorToolbarMetrics.ultraCompactBreakpoint ? 9 : 13
+        let layoutWidth = controlCount == 9 ? toolbarFrame.width
+            : ScreenCaptureEditorToolbarMetrics.contentWidth(controlCount: controlCount)
         let layoutHeight = ScreenCaptureEditorToolbarMetrics.controlSize
             + ScreenCaptureEditorToolbarMetrics.compactPadding * 2
         return CGPoint(

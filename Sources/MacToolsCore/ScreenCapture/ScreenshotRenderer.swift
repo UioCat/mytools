@@ -27,6 +27,31 @@ public enum ScreenshotRenderer {
         annotations: [ScreenshotAnnotation],
         textDisplayScale: CGFloat = 1
     ) throws -> Data {
+        let renderedImage = try render(image: image, annotations: annotations, textDisplayScale: textDisplayScale)
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(
+            data,
+            UTType.png.identifier as CFString,
+            1,
+            nil
+        ) else {
+            throw ScreenshotRendererError.imageEncodingFailed
+        }
+
+        CGImageDestinationAddImage(destination, renderedImage, nil)
+        guard CGImageDestinationFinalize(destination) else {
+            throw ScreenshotRendererError.imageEncodingFailed
+        }
+
+        return data as Data
+    }
+
+    /// 贴图与 PNG 共用同一张合成位图，避免悬浮显示时额外编解码。
+    static func render(
+        image: CGImage,
+        annotations: [ScreenshotAnnotation],
+        textDisplayScale: CGFloat
+    ) throws -> CGImage {
         let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
         guard let context = CGContext(
             data: nil,
@@ -87,22 +112,7 @@ public enum ScreenshotRenderer {
             throw ScreenshotRendererError.contextCreationFailed
         }
 
-        let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(
-            data,
-            UTType.png.identifier as CFString,
-            1,
-            nil
-        ) else {
-            throw ScreenshotRendererError.imageEncodingFailed
-        }
-
-        CGImageDestinationAddImage(destination, renderedImage, nil)
-        guard CGImageDestinationFinalize(destination) else {
-            throw ScreenshotRendererError.imageEncodingFailed
-        }
-
-        return data as Data
+        return renderedImage
     }
 
     /// 生成与原图像素尺寸一致的完整马赛克图，供编辑预览复用。

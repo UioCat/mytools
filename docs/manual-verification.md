@@ -18,6 +18,9 @@
 | 改动范围 | 必跑场景 |
 | --- | --- |
 | 主面板、窗口样式、宿主视图、公共 DesignSystem | 上述六项 |
+| 滚动条与窗口背景拖动 | `CLIPBOARD-SCROLL-001`、`PANEL-FOCUS-001`、`PANEL-RESIZE-001` |
+| 菜单栏用量显示 | `MENU-USAGE-001` |
+| 截图贴图 | `CAPTURE-PIN-001`、`CAPTURE-SAVE-001`、`CAPTURE-EXPORT-001` |
 | 编辑菜单、搜索/标签/翻译输入、键盘监听或焦点 | `TEXT-EDIT-001`、`PANEL-FOCUS-001`；影响尺寸或表面时增加对应场景 |
 | 截图选区、静态采集或截图编辑交接 | `CAPTURE-POPUP-001` 及下文截图录屏检查 |
 | 截图文字输入或排版测量 | `CAPTURE-TEXT-IME-001`、`CAPTURE-TEXT-MIXED-SCALE-001` 及下文截图文字、焦点、明暗背景与 PNG 检查 |
@@ -66,6 +69,7 @@
 | `CAPTURE-POPUP-001` 临时弹窗保留 | 已授予屏幕录制权限时打开系统电池或 Wi-Fi 弹窗，按 `Option + 3` 后拖动框选弹窗、标注并复制；选区预览与剪贴板 PNG 均保留框选前的弹窗。分别在明暗背景和偏移的 Retina 显示器重复。准备期间及框选期间按 Escape 应取消且无输出；重开必须采集新画面。相邻负例：切换录屏并选择区域后应恢复实时画面，输出视频须包含后续变化；首次权限弹窗不保证保留授权前画面。 |
 | `CAPTURE-TEXT-IME-001` 中文组合输入与换行 | 在明暗截图背景上分别选择 `12/16/24 pt`，输入 `3333333` 后通过中文输入法连续输入 `你好你`、`好中文输入`、`继续显示`。候选组合态和确认后均须完整显示，框宽随内容增长。按 Return 后即使尚未输入下一字，空行与光标也须可见；继续输入第二、第三行中文并连续换行，框高须随行数增长。点击框外提交，再次编辑及复制 PNG 后内容应一致；方向键、删除、撤销和 Escape 仍按原约定工作。相邻负例：普通单行文本不应多出空行，标签仍保持单行 Return 提交。分别覆盖 1× 和 Retina 缩放；记录输入法名称与版本。 |
 | `CAPTURE-TEXT-MIXED-SCALE-001` 混排提交与导出一致 | 在 1× 和 Retina 的明暗背景上，以 `12/16/24 pt` 输入 `你好你好你好 hello 你好`，同时覆盖去掉英文两侧空格的变体。确认候选词、点击框外提交、双击重新编辑、修改字号后，末尾“好”均完整显示，短句不应折行，文字宽度不跳变。复制 PNG 后与预览比较末字位置；增加内容达到画布边界时，预览与 PNG 的折行位置应一致；手动回车及末尾空行仍保留。 |
+| `CAPTURE-PIN-001` 桌面贴图 | 在明暗背景及偏移屏幕上框选合成内容并标注，点击图钉“贴到桌面”。贴图应留在原选区，含标注且无工具栏、选中框或额外背板。剪贴板和文件保持不变。切换应用、点击外部、再次截图后仍可见。拖动移动，滚轮围绕指针等比缩放，右键恢复原始大小或关闭。包含 Dock 的大选区也应恢复原尺寸，换到容不下原图的小屏时菜单改为“适应屏幕”。后续截图及录屏中应排除贴图，仍能看到下方的合成内容。分别双击、聚焦后按 Escape 关闭单张，不影响其他贴图。导出时取消或重复点击不应产生迟到或重复贴图。退出重开无历史贴图。 |
 | `CAPTURE-SAVE-001` 保存截图文件 | 在明暗背景上框选合成内容并添加绘图、文本或标签，结束文字编辑后点击“保存”或按 ⌘S。系统对话框默认提供带时间戳的 PNG 文件名，可选择目录、改名并确认替换；保存后的 PNG 可打开，尺寸与标注和预览一致，不含工具栏或选中框，保存成功关闭截图编辑器且不修改剪贴板。点击取消或按 Escape 只关闭保存对话框，原标注仍可继续编辑、再次保存或通过“完成”复制。目标目录不可写时保留编辑器并显示保存失败，换目录后可重试。保存期间再次按截图快捷键不得开启第二个会话；窄屏下保存入口保持可见且不挤压其他按钮。 |
 
 `CAPTURE-TEXT-IME-001` 另须从空框连续输入 `你好啊小明`，在拼音组合、选词确认及紧接着输入下一段时检查：未达到截图宽度上限且未手动换行时，文字和光标始终保持同一行，不得先折到下一行再跳回；输入超过画布宽度的长段落仍须正常折行并完整显示。
@@ -112,12 +116,21 @@
 
 | 场景 ID | 操作与通过标准 |
 | --- | --- |
+| `CLIPBOARD-SCROLL-001` 拖动滚动条 | 临时 Store 准备至少 60 条合成记录。分别在系统常显和覆盖式滚动条下打开剪贴板，从滑块中间按住左键上下拖动并松手。记录窗口前后 frame，只有列表内容与滑块位置变化，禁止面板跟随或变形。松手后正常选择、键盘导航、滚轮滚动，背景仍可拖窗，外沿仍可缩放。明暗背景、最小与放大尺寸各复核一次。 |
 | `CLIPBOARD-PAGING-001` 全库检索 | 准备 501 条旧收藏和 500 条较新普通记录，最旧收藏带唯一文本和标签。分别切换收藏、搜索唯一文本、选择标签，均能找到最旧项；分类数量、标签和清除状态来自全库。加载更多保持顺序和当前选中项，键盘能进入新增记录；更换查询重置分页，清除非收藏后收藏仍可访问。 |
 | `CLIPBOARD-CACHE-001` 本机容量 | 临时仓储写入合成 PNG，降低本机缓存预算；后台维护优先回收最旧普通项，收藏和置顶仍保留。重复引用同一 PNG 只计一次；取消保护后可回收。预算仅更新内存，磁盘维护失败保留重试证据；受保护字节超额不能靠删除受保护项消除。 |
 | `CLIPBOARD-QUEUE-001` 故障积压 | 注入持续存储失败和慢消费，连续提交合成载荷。数量、字节预算包含处理中队首；拒绝新准入时面板显示暂停原因，已接受内容不丢弃。暂停最后一次失败写入，在其返回前点击“重试”，再让该次写入失败并恢复后续存储；无需再次点击，已接受记录须继续按原顺序落盘。停止能取消重试，恢复录制不能补录暂停期间的复制。正常退出须先等待已接受记录处理，再刷新日志和答复终止；持续失败时保留未写入边界。通过工作器行为测试验证，不修改真实数据库权限制造故障。 |
 | `PASTE-FOCUS-001` 延迟粘贴 | 在合成文本窗口打开剪贴板并选择记录。有效目标只粘贴一次；激活失败、目标退出、焦点切到另一应用、取消或重开面板后，旧延迟不能向其他窗口发送 Command+V。覆盖有目标和无目标的等待路径；拒绝自动粘贴权限时不得发送按键。 |
 
-自动化命令：`swift test --filter 'ClipboardStorageRegressionTests|ClipboardPanelModelTests|ApplicationWorkerRegressionTests|ApplicationShutdownCoordinatorTests|ClipboardServiceTests|PasteActionServiceTests'`，随后运行完整测试与严格并发构建。面板查询、分页按钮、键盘、提示和实际粘贴使用打包应用核验。
+自动化命令：`swift test --filter 'MainPanelControllerTests|ClipboardStorageRegressionTests|ClipboardPanelModelTests|ApplicationWorkerRegressionTests|ApplicationShutdownCoordinatorTests|ClipboardServiceTests|PasteActionServiceTests'`，随后运行完整测试与严格并发构建。面板查询、分页按钮、键盘、提示和实际粘贴使用打包应用核验。
+
+### 菜单栏使用率回归
+
+| 场景 ID | 操作与通过标准 |
+| --- | --- |
+| `MENU-USAGE-001` 指标开关 | 在全新开发身份下确认默认只有图标。在菜单中单独或同时勾选“显示 CPU 使用率”“显示内存使用率”，重启应保留本机选择。CPU 首次显示“–”，约 3 秒后出现百分比。检查明暗背景、菜单键盘操作、图标与 100% 读数不裁切，数值变化不推移相邻图标。全部隐藏后恢复图标宽度。用注入采样器确认关闭、休眠停止采样，唤醒后重新建立 CPU 基线，单开时不采集另一项。 |
+
+自动化命令为 `swift test --filter 'SystemUsageTests|MenuBarUsageControllerTests'`，随后运行完整测试与严格并发构建。
 
 ### 设置、输入与权限回归
 
@@ -144,7 +157,7 @@
 | `CAPTURE-EXPORT-001` 迟到 PNG | 暂停 A 的 PNG 导出，Escape 取消并打开 B，再完成 A。A 不写剪贴板、不关闭 B；重复完成只写一次。正常标注截图写入可解码 PNG，导出取消后持有资源直到实际结束，保持 `CAPTURE-POPUP-001`。 |
 | `CAPTURE-SESSION-001` 录制互斥 | 在采集源准备、stream 启动、停止和 writer 收尾分别暂停，取消并重开。任意交错最多一个活跃资源；旧 stream 帧不进入新视频，旧清理不删同名已有文件，取消只删除自己创建的输出。正常区域录制生成仅视频 H.264 MP4，可播放且包含后续变化。 |
 
-自动化命令：`swift test --filter 'ScreenCaptureCoordinatorTests|MP4ScreenRecorderTests|ScreenshotEditorInteractionTests|ScreenshotRendererTests'`，随后运行完整测试与严格并发构建。可控 stream 与真实 AVAssetWriter 回归不能代替屏幕录制权限、拖动选区、取消重开和可播放 MP4 的打包应用实测。
+自动化命令：`swift test --filter 'ScreenCaptureOverlayLayoutTests|ScreenCaptureCoordinatorTests|MP4ScreenRecorderTests|ScreenshotEditorInteractionTests|ScreenshotRendererTests'`，随后运行完整测试与严格并发构建。可控 stream 与真实 AVAssetWriter 回归不能代替屏幕录制权限、拖动选区、取消重开和可播放 MP4 的打包应用实测。
 
 ### 自动化与证据
 
@@ -204,7 +217,7 @@ AppKit 测试采用 SwiftPM 隔离执行，必须运行全部发现的测试并�
 - While a screenshot or recording is still starting, press Escape and immediately start another capture; confirm the cancelled editor or recording control never appears later and no incomplete MP4 remains in Downloads.
 - Repeat a large-region screenshot several times while another app is active; confirm the captured image fills the whole selected region, its content stays aligned with the original screen at all four edges, and no top or bottom content disappears. Confirm there is no horizontal split, stale dimming layer, or duplicated blue selection border, and that the editor appears every time even when MacTools is not the active app.
 - Take consecutive screenshots both within and beyond five seconds, then inspect `debug.log`; confirm the log separates shareable-content preparation, source configuration, system image capture, editor preparation, handoff, and total time without recording coordinates, window titles, or image content.
-- Confirm the in-place editor uses one compact Liquid Glass toolbar row: annotation tools are icon-first, the selected tool is blue with an underline, drawing color and line width open mutually exclusive popovers, text size replaces line width for `文本` and `标签`, `取消` and `保存` are visually secondary, and `完成` is the blue primary action. On a narrow display, confirm the toolbar remains a single unclipped row; below `518 pt`, the five drawing tools collapse into one menu while `文本`, `标签`, and `保存` remain directly available. Run `CAPTURE-SAVE-001` for PNG file saving, cancellation, overwrite, and failure retry.
+- Confirm the in-place editor uses one compact Liquid Glass toolbar row: annotation tools are icon-first, the selected tool is blue with an underline, drawing color and line width open mutually exclusive popovers, text size replaces line width for `文本` and `标签`, `取消` and `保存` are visually secondary, and `完成` is the blue primary action. On a narrow display, confirm the toolbar remains a single unclipped row; at `342 pt` all buttons must fit, and below `560 pt`, the five drawing tools collapse into one menu while `文本`, `标签`, `贴到桌面`, and `保存` remain directly available. Run `CAPTURE-SAVE-001` for PNG file saving, cancellation, overwrite, and failure retry.
 - Click near the visible rounded edges rather than directly on the icon or text for the `截图 / 录屏` mode buttons, annotation tools, undo, color and line-width controls, translation `复制译文`, settings categories, clipboard categories, and super-right-click actions; confirm the full visible button surface triggers exactly once.
 - In the in-place editor, draw a line, a closed or multi-turn freehand stroke, an arrow, a rectangle, and a mosaic region. Release one freehand stroke just outside the image and confirm the accumulated in-bounds path remains. Confirm the color popover contains only the eight presets and the line-width popover contains the curved thin/standard/thick samples; both must change the live annotation and the PNG copied by `完成`. Select a non-default tool, color, and line width, close and reopen capture, and confirm all three choices remain selected. Confirm mosaic shows a boundary only while dragging, then keeps the pixelation without a colored frame; the copied PNG must retain only the pixelation.
 - Select `文本`, choose each `12/16/24 pt` size, click inside a region at least `48 × 32 pt`, and confirm the empty caret and all four characters of the `输入文本` placeholder remain vertically centered and left-aligned. In the same object, enter the exact text `输入文本`, then click outside to commit; confirm the placeholder, actual input, and committed preview keep the same visible glyph size, baseline, and starting position without a first-character or commit-time jump. Confirm all three states use the selected annotation color, with only the placeholder shown at lower opacity, and both editing states keep `8 pt` of space from the blue object frame. Click the blank padding above, below, and to the left of the centered text line and confirm editing and focus remain active. Enter short text such as `333`, then click outside to commit; confirm the selection frame hugs the glyphs instead of retaining a fixed wide box. Add multiple lines and confirm the frame follows the longest line and actual line count, wrapping only at the screenshot edge. With a Chinese IME, enter `不该，不该，` and keep `333` in the active composition; confirm the editing frame grows before composition is confirmed and all characters stay visible on one line. Select `标签` in a region large enough for the current `12/16/24 pt` size (current-system minimum widths approximately `72/74/98 pt`, minimum heights `33/44/66 pt`), enter one line, and press Return to commit. Confirm both tools restore the last selected size, use the eight-color palette, and show a nearby compact object inspector after selection. Confirm text color changes the glyphs, while label color changes only the locator dot; the label bubble uses a warm-white translucent surface with readable dark text on both light and dark screenshots. Type short and long mixed Chinese/English labels, including an active IME composition, and confirm the bubble grows with the complete text without premature ellipsis or default field indentation, while the text remains horizontally and vertically centered; only content reaching the screenshot's available width truncates visually. Confirm either the inspector flip action or a direct click on the locator moves the bubble to the other side without moving the dot when that side has enough room. Place a label against an edge and confirm an impossible explicit flip keeps the locator and bubble unchanged while showing a space warning. In smaller regions, confirm the unavailable text or label tool is disabled and explains the minimum size instead of starting an invalid draft.

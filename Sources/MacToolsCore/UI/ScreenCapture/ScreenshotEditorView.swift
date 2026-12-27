@@ -847,6 +847,7 @@ public struct ScreenshotEditorView: View {
     let toolbarFrame: CGRect
     let onSettingsChange: (ScreenCaptureSettings) -> Bool
     let onCopy: (Data) -> Void
+    let onPin: ((CGImage) -> Void)?
     let onSave: ((Data) async throws -> Void)?
     let onCancel: () -> Void
     let registerEscapeHandler: (@escaping (Bool) -> ScreenshotEditorEscapeAction) -> Void
@@ -886,6 +887,7 @@ public struct ScreenshotEditorView: View {
         settings: ScreenCaptureSettings,
         onSettingsChange: @escaping (ScreenCaptureSettings) -> Bool,
         onCopy: @escaping (Data) -> Void,
+        onPin: ((CGImage) -> Void)? = nil,
         onSave: ((Data) async throws -> Void)? = nil,
         onCancel: @escaping () -> Void,
         registerEscapeHandler: @escaping (@escaping (Bool) -> ScreenshotEditorEscapeAction) -> Void,
@@ -896,6 +898,7 @@ public struct ScreenshotEditorView: View {
         self.toolbarFrame = toolbarFrame
         self.onSettingsChange = onSettingsChange
         self.onCopy = onCopy
+        self.onPin = onPin
         self.onSave = onSave
         self.onCancel = onCancel
         self.registerEscapeHandler = registerEscapeHandler
@@ -979,9 +982,12 @@ public struct ScreenshotEditorView: View {
                 compactToolbarControl("undo") { undoButton }
                 compactToolbarControl("style") { compactStyleButton }
                 compactToolbarControl("cancel") { cancelButton(compact: true) }
+                compactToolbarControl("pin") { pinButton }
                 compactToolbarControl("save") { saveButton(compact: true) }
                 compactToolbarControl("done") { doneButton(compact: true) }
             }
+            .scaleEffect(min(1, toolbarFrame.width / ScreenCaptureEditorToolbarMetrics.contentWidth(controlCount: 9)))
+            .frame(width: toolbarFrame.width)
             .coordinateSpace(name: "screenshot-compact-toolbar")
             .onPreferenceChange(ScreenshotCompactToolbarFramePreferenceKey.self) {
                 compactToolbarMeasurement?.record($0)
@@ -999,6 +1005,7 @@ public struct ScreenshotEditorView: View {
                 compactToolbarControl("undo") { undoButton }
                 compactToolbarControl("style") { compactStyleButton }
                 compactToolbarControl("cancel") { cancelButton(compact: true) }
+                compactToolbarControl("pin") { pinButton }
                 compactToolbarControl("save") { saveButton(compact: true) }
                 compactToolbarControl("done") { doneButton(compact: true) }
             }
@@ -1033,6 +1040,7 @@ public struct ScreenshotEditorView: View {
                 Spacer(minLength: 6)
 
                 cancelButton(compact: false)
+                pinButton
                 saveButton(compact: false)
                 doneButton(compact: false)
             }
@@ -1139,10 +1147,29 @@ public struct ScreenshotEditorView: View {
         .accessibilityIdentifier("screenshot-cancel")
     }
 
+    private var pinButton: some View {
+        Button {
+            guard let onPin else { return }
+            exportScreenshot(to: .pin(onPin))
+        } label: {
+            Image(systemName: "pin")
+                .font(.system(size: 14, weight: .semibold))
+                .frame(width: 40, height: 40)
+        }
+        .liquidGlassButtonStyle(
+            cornerRadius: LiquidGlassCornerGeometry.controlRadius,
+            minimumSize: MacToolsControlMetrics.toolbarIconSize
+        )
+        .disabled(onPin == nil || isExporting || commandAction(.complete) != .completeSession)
+        .accessibilityLabel("贴到桌面")
+        .accessibilityIdentifier("screenshot-pin")
+        .help("贴到桌面（拖动移动，滚轮缩放，双击关闭）")
+    }
+
     @ViewBuilder
     private func saveButton(compact: Bool) -> some View {
         Button {
-            exportScreenshot(savingToFile: true)
+            exportScreenshot(to: .file)
         } label: {
             if compact {
                 Image(systemName: "square.and.arrow.down")
@@ -2932,10 +2959,12 @@ public struct ScreenshotEditorView: View {
 
     /// 执行 `copyScreenshot` 对应的屏幕捕获系统集成输入输出操作。
     private func copyScreenshot() {
-        exportScreenshot(savingToFile: false)
+        exportScreenshot(to: .clipboard)
     }
 
-    private func exportScreenshot(savingToFile: Bool) {
+    private enum ExportDestination { case clipboard, file, pin((CGImage) -> Void) }
+
+    private func exportScreenshot(to destination: ExportDestination) {
         guard !isExporting, commandAction(.complete) == .completeSession else {
             return
         }
@@ -2948,6 +2977,17 @@ public struct ScreenshotEditorView: View {
         let generation = exportGeneration
         exportTask = Task {
             do {
+                if case let .pin(onPin) = destination {
+                    let rendered = try await Task.detached(priority: .userInitiated) {
+                        try ScreenshotRenderer.render(
+                            image: image, annotations: annotations, textDisplayScale: textDisplayScale
+                        )
+                    }.value
+                    guard !Task.isCancelled, exportGeneration == generation else { return }
+                    exportTask = nil
+                    onPin(rendered)
+                    return
+                }
                 let data = try await Task.detached(priority: .userInitiated) {
                     try ScreenshotRenderer.pngData(
                         image: image,
@@ -2956,7 +2996,7 @@ public struct ScreenshotEditorView: View {
                     )
                 }.value
                 guard !Task.isCancelled, exportGeneration == generation else { return }
-                if savingToFile {
+                if case .file = destination {
                     do {
                         try await onSave?(data)
                     } catch {

@@ -171,8 +171,25 @@ public struct MainWorkspaceView<SettingsContent: View, ClipboardContent: View, T
         }
         .liquidGlassGroup(spacing: 18)
         .padding(MacToolsControlMetrics.pagePadding)
+        .background(alignment: .top) {
+            // 只允许从标题区空白处和四周留白拖窗，不覆盖搜索框和列表滚动条。
+            let padding = MacToolsControlMetrics.pagePadding
+            VStack(spacing: 0) {
+                dragArea.frame(height: padding + MacToolsControlMetrics.pageHeaderMinimumHeight)
+                HStack(spacing: 0) {
+                    dragArea.frame(width: padding)
+                    Spacer(minLength: 0)
+                    dragArea.frame(width: padding)
+                }
+                dragArea.frame(height: padding)
+            }
+        }
         .liquidGlassWindowPanel(frame: .mainWorkspace)
         .animation(.easeInOut(duration: MainWorkspaceLayout.animationDuration), value: isSidebarVisible)
+    }
+
+    private var dragArea: some View {
+        Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture())
     }
 
     private var sidebar: some View {

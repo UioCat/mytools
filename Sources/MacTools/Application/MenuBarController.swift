@@ -8,6 +8,7 @@ import AppKit
 final class MenuBarController {
     private let environment: AppEnvironment
     private var statusItem: NSStatusItem?
+    private var usageController: MenuBarUsageController?
 
     /// 创建 `MenuBarController`，保存传入依赖并建立初始状态。
     init(environment: AppEnvironment) {
@@ -38,6 +39,10 @@ final class MenuBarController {
         let screenCaptureItem = NSMenuItem(title: "截图与录屏", action: #selector(openScreenCapture), keyEquivalent: "")
         screenCaptureItem.target = self
         menu.addItem(screenCaptureItem)
+        menu.addItem(NSMenuItem.separator())
+
+        usageController = MenuBarUsageController(item: item)
+        usageController?.install(in: menu)
         menu.addItem(NSMenuItem.separator())
 
         let quitItem = NSMenuItem(title: "退出", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")

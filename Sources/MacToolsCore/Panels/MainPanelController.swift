@@ -58,7 +58,6 @@ public final class MainPanelController {
             )
             Self.configureWindowChrome(panel)
             panel.minSize = MainPanelContentView.windowSize(for: minimumSize)
-            panel.isMovableByWindowBackground = true
             panel.onDismiss = { [weak self] in
                 self?.hide()
             }
@@ -89,6 +88,8 @@ public final class MainPanelController {
 
     /// 显式设置鼠标策略，使完全透明的拖动外沿也参与 WindowServer 命中。
     static func configureWindowChrome(_ panel: NSPanel) {
+        // AppKit 会在控件跟踪滑块之前判定整窗拖动，改由工作台的空白区显式处理。
+        panel.isMovableByWindowBackground = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
         // 默认 getter 虽然也是 false，显式 setter 才会禁用透明像素的自动穿透。

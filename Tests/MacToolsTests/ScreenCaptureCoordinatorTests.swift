@@ -28,6 +28,55 @@ final class ScreenCaptureCoordinatorTests: XCTestCase {
     }
 
     @MainActor
+    func testPinIgnoresLateAndDuplicateResultsAndReleasesSession() async throws {
+        let fixture = try CaptureFixture()
+        for index in 0...1 {
+            fixture.coordinator.start()
+            await waitUntil { fixture.overlay.presentCount == index + 1 }
+            fixture.overlay.select(fixture.selection, mode: .screenshot)
+            await waitUntil { fixture.editor.pins.count == index + 1 }
+            if index == 0 { fixture.overlay.cancel() }
+        }
+        fixture.editor.pins[0](fixture.capture.image)
+        XCTAssertTrue(fixture.overlay.isPresented)
+        XCTAssertTrue(fixture.pins.isEmpty)
+        fixture.editor.pins[1](fixture.capture.image)
+        fixture.editor.pins[1](fixture.capture.image)
+        fixture.editor.completions[1](Data([1]))
+        XCTAssertFalse(fixture.overlay.isPresented)
+        XCTAssertEqual(fixture.pins, [fixture.selection.frame])
+        XCTAssertTrue(fixture.pasteboard.images.isEmpty)
+        fixture.coordinator.start()
+        await waitUntil { fixture.overlay.presentCount == 3 }
+        fixture.overlay.cancel()
+    }
+
+    @MainActor
+    func testMultiplePinnedPanelsCloseIndependently() throws {
+        let fixture = try CaptureFixture()
+        let pins = PinnedScreenshotController()
+        pins.show(fixture.capture.image, frame: fixture.selection.frame)
+        let panel = try XCTUnwrap(pins.panels.first)
+        XCTAssertTrue(panel.isVisible)
+        XCTAssertFalse(panel.hidesOnDeactivate)
+        XCTAssertEqual(panel.level, .floating)
+        XCTAssertEqual(panel.frame.size, fixture.selection.frame.size)
+        pins.show(fixture.capture.image, frame: fixture.selection.frame)
+        XCTAssertEqual(pins.panels.count, 2)
+        panel.cancelOperation(nil)
+        XCTAssertFalse(panel.isVisible)
+        XCTAssertEqual(pins.panels.count, 1)
+        let other = try XCTUnwrap(pins.panels.first)
+        let event = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 1,
+            windowNumber: other.windowNumber, context: nil, eventNumber: 1, clickCount: 2, pressure: 1
+        ))
+        other.contentView?.mouseDown(with: event)
+        XCTAssertTrue(pins.panels.isEmpty)
+        XCTAssertFalse(other.isVisible)
+    }
+
+    @MainActor
     func testScreenshotCompletionIsAcceptedOnlyOnce() async throws {
         let fixture = try CaptureFixture()
         fixture.coordinator.start()
@@ -160,6 +209,7 @@ private final class CaptureFixture {
     let capture: CaptureStill
     let destination = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
     var failures: [String] = []
+    var pins: [CGRect] = []
     var revealed: [URL] = []
     private(set) var coordinator: ScreenCaptureCoordinator!
     private let logDirectory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -177,7 +227,9 @@ private final class CaptureFixture {
         coordinator = ScreenCaptureCoordinator(
             permissionService: PermissionService(checker: CapturePermissions()),
             logger: logger, stillCapture: capture, recorder: recorder,
-            pasteboard: pasteboard, overlay: overlay, editor: editor, recordingControl: recordingControl,
+            pasteboard: pasteboard, overlay: overlay, editor: editor,
+            pinScreenshot: { [weak self] _, frame in self?.pins.append(frame) },
+            recordingControl: recordingControl,
             displaySelections: { [selection] in [ScreenCaptureSelection(displayID: selection.displayID,
                 displayFrame: selection.displayFrame, rawSelectionFrame: selection.displayFrame)] },
             destinationProvider: { [destination] in destination },
@@ -231,12 +283,15 @@ private final class CaptureOverlay: ScreenSelectionPresenting {
 @MainActor
 private final class CaptureEditor: ScreenshotEditing {
     var completions: [(Data) -> Void] = []
+    var pins: [(CGImage) -> Void] = []
     var savedCompletions: [() -> Void] = []
     func prepare(image: CGImage, selection: ScreenCaptureSelection, settings: ScreenCaptureSettings,
                  onSettingsChange: @escaping (ScreenCaptureSettings) -> Bool,
-                 onCopy: @escaping (Data) -> Void, onSaved: @escaping () -> Void,
+                 onCopy: @escaping (Data) -> Void, onPin: @escaping (CGImage) -> Void,
+                 onSaved: @escaping () -> Void,
                  onCancel: @escaping () -> Void) {
         completions.append(onCopy)
+        pins.append(onPin)
         savedCompletions.append(onSaved)
     }
     func preparedContentView() -> NSView? { NSView(frame: .zero) }

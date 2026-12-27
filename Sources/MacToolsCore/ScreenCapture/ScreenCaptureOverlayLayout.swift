@@ -4,8 +4,8 @@
 import CoreGraphics
 
 public enum ScreenCaptureEditorToolbarMetrics {
-    public static let compactBreakpoint: CGFloat = 800
-    public static let ultraCompactBreakpoint: CGFloat = 518
+    public static let compactBreakpoint: CGFloat = 848
+    public static let ultraCompactBreakpoint: CGFloat = 560
     public static let controlSize: CGFloat = 40
     public static let compactSpacing: CGFloat = 2
     public static let compactPadding: CGFloat = 4
@@ -21,7 +21,7 @@ public enum ScreenCaptureEditorToolbarMetrics {
 /// 描述 `ScreenCaptureOverlayLayout` 在截图录屏核心领域中可取的状态、选项或错误。
 public enum ScreenCaptureOverlayLayout {
     public static let modeToolbarSize = CGSize(width: 196, height: 44)
-    public static let editorToolbarSize = CGSize(width: 800, height: 68)
+    public static let editorToolbarSize = CGSize(width: ScreenCaptureEditorToolbarMetrics.compactBreakpoint, height: 68)
     public static let recordingControlSize = CGSize(width: 176, height: 48)
 
     private static let edgeInset: CGFloat = 12
@@ -62,6 +62,31 @@ public enum ScreenCaptureOverlayLayout {
         let y = min(max(preferredY, minimumY), maximumY)
 
         return CGRect(origin: CGPoint(x: x, y: y), size: toolbarSize)
+    }
+
+    /// 选区包含 Dock 或菜单栏时，按整块屏幕限制缩放，避免“原始大小”被可用区缩小。
+    public static func pinBounds(originalSize: CGSize, screen: CGRect, visible: CGRect) -> CGRect {
+        originalSize.width > visible.width || originalSize.height > visible.height ? screen : visible
+    }
+
+    /// 以鼠标下的图像位置为锚点，保持原比例并把缩放结果限制在当前屏幕内。
+    public static func pinnedFrame(
+        originalSize: CGSize, current: CGRect, scale: CGFloat, anchor: CGPoint, visibleFrame: CGRect
+    ) -> CGRect {
+        guard originalSize.width > 0, originalSize.height > 0,
+              !current.isEmpty, !visibleFrame.isEmpty else { return current }
+        let minimum = min(1, max(0.1, 24 / min(originalSize.width, originalSize.height)))
+        let maximum = min(4, visibleFrame.width / originalSize.width, visibleFrame.height / originalSize.height)
+        let factor = min(maximum, max(minimum, scale))
+        let width = originalSize.width * factor
+        let height = originalSize.height * factor
+        let x = anchor.x - (anchor.x - current.minX) * width / current.width
+        let y = anchor.y - (anchor.y - current.minY) * height / current.height
+        return CGRect(
+            x: min(max(x, visibleFrame.minX), visibleFrame.maxX - width),
+            y: min(max(y, visibleFrame.minY), visibleFrame.maxY - height),
+            width: width, height: height
+        )
     }
 
     /// 保存 `recordingControlFrame` 接收的截图录屏核心领域数据，并保持既有持久化约束。

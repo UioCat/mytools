@@ -20,6 +20,7 @@ final class ScreenshotEditorPanelController {
         settings: ScreenCaptureSettings,
         onSettingsChange: @escaping (ScreenCaptureSettings) -> Bool,
         onCopy: @escaping (Data) -> Void,
+        onPin: @escaping (CGImage) -> Void,
         onSaved: @escaping () -> Void,
         onCancel: @escaping () -> Void
     ) {
@@ -39,6 +40,7 @@ final class ScreenshotEditorPanelController {
             settings: settings,
             onSettingsChange: onSettingsChange,
             onCopy: onCopy,
+            onPin: onPin,
             onSave: { [weak self] data in
                 guard let self, let window = preparedView?.window else {
                     throw ScreenCaptureError.editorPresentationFailed

@@ -17,6 +17,7 @@ final class ScreenCaptureCoordinator {
     private let settingsProvider: () -> ScreenCaptureSettings
     private let onSettingsChange: (ScreenCaptureSettings) -> Bool
     private let editor: ScreenshotEditing
+    private let pinScreenshot: (CGImage, CGRect) -> Void
     private let recordingControl: RecordingControlPresenting
     private let displaySelections: () -> [ScreenCaptureSelection]
     private let destinationProvider: (() throws -> URL)?
@@ -43,6 +44,7 @@ final class ScreenCaptureCoordinator {
         onSettingsChange: @escaping (ScreenCaptureSettings) -> Bool = { _ in true },
         overlay: ScreenSelectionPresenting? = nil,
         editor: ScreenshotEditing? = nil,
+        pinScreenshot: ((CGImage, CGRect) -> Void)? = nil,
         recordingControl: RecordingControlPresenting? = nil,
         displaySelections: (() -> [ScreenCaptureSelection])? = nil,
         destinationProvider: (() throws -> URL)? = nil,
@@ -62,6 +64,7 @@ final class ScreenCaptureCoordinator {
         self.onSettingsChange = onSettingsChange
         self.overlay = overlay ?? ScreenSelectionOverlayController()
         self.editor = editor ?? ScreenshotEditorPanelController()
+        self.pinScreenshot = pinScreenshot ?? PinnedScreenshotController().show
         self.recordingControl = recordingControl ?? RecordingControlPanelController()
         self.displaySelections = displaySelections ?? Self.currentDisplaySelections
         self.destinationProvider = destinationProvider
@@ -212,10 +215,13 @@ final class ScreenCaptureCoordinator {
                     settings: settingsProvider(),
                     onSettingsChange: onSettingsChange,
                     onCopy: { [weak self] data in
-                        self?.completeScreenshot(with: data, sessionGeneration: sessionGeneration)
+                        self?.completeScreenshot(.copy(data), sessionGeneration: sessionGeneration)
+                    },
+                    onPin: { [weak self] image in
+                        self?.completeScreenshot(.pin(image, selection.frame), sessionGeneration: sessionGeneration)
                     },
                     onSaved: { [weak self] in
-                        self?.completeScreenshot(with: nil, sessionGeneration: sessionGeneration)
+                        self?.completeScreenshot(.saved, sessionGeneration: sessionGeneration)
                     },
                     onCancel: { [weak self] in
                         self?.cancelSession(sessionGeneration: sessionGeneration)
@@ -251,8 +257,14 @@ final class ScreenCaptureCoordinator {
         }
     }
 
-    /// 文件保存成功或 PNG 复制完成时结束会话，保留短期预热缓存。
-    private func completeScreenshot(with data: Data?, sessionGeneration: Int) {
+    private enum ScreenshotOutput {
+        case saved
+        case copy(Data)
+        case pin(CGImage, CGRect)
+    }
+
+    /// 所有出口共享代际检查，先释放全屏快照，再显示独立贴图或写剪贴板。
+    private func completeScreenshot(_ output: ScreenshotOutput, sessionGeneration: Int) {
         guard self.sessionGeneration == sessionGeneration,
               case .editingScreenshot = state else {
             return
@@ -263,15 +275,18 @@ final class ScreenCaptureCoordinator {
         preparationTask?.cancel()
         preparationTask = nil
         editor.dismiss()
-        guard let data else {
+        switch output {
+        case .saved:
             logger.info("annotated screenshot saved to file")
-            return
-        }
-        do {
-            try pasteboard.writeImageData(data)
-            logger.info("annotated screenshot copied to pasteboard")
-        } catch {
-            fail(message: "截图复制失败，请重试", error: error)
+        case let .pin(image, frame):
+            pinScreenshot(image, frame)
+        case let .copy(data):
+            do {
+                try pasteboard.writeImageData(data)
+                logger.info("annotated screenshot copied to pasteboard")
+            } catch {
+                fail(message: "截图复制失败，请重试", error: error)
+            }
         }
     }
 
