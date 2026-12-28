@@ -11,7 +11,7 @@ jobs:
   build-signed-app:
     permissions:
       contents: read
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 10
 
     steps:
@@ -67,7 +67,7 @@ jobs:
     needs: build-signed-app
     permissions:
       contents: write
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 20
 
     steps:
@@ -166,11 +166,18 @@ jobs:
           ! grep -q '^Signature=adhoc$' <<<"$SIGNATURE_DETAILS"
 
       - name: Create release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           DMG_NAME="MacTools-v$VERSION-arm64-macos26.dmg"
           RELEASE_NOTES_FILE="dist/${DMG_NAME%.dmg}.md"
-          PREVIOUS_TAG="$(git tag --sort=-version:refname | grep -v "^$GITHUB_REF_NAME$" | head -n 1 || true)"
+          # 保留失败的发布标签时，仍然从上一份公开稳定版生成完整更新说明。
+          PREVIOUS_TAG="$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // empty')"
+          if [[ -n "$PREVIOUS_TAG" ]]; then
+            [[ "$PREVIOUS_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            git merge-base --is-ancestor "refs/tags/$PREVIOUS_TAG" "$GITHUB_SHA"
+          fi
 
           {
             printf '# MacTools %s\n\n' "$GITHUB_REF_NAME"

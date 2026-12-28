@@ -8,7 +8,7 @@
 | --- | --- |
 | 发布分支 | 只发布 `main`；其他分支只提交代码，不创建版本标签 |
 | 标签 | 带注释的 `vX.Y.Z`，例如 `v0.5.1` |
-| 架构 | macOS 26 及以上、Apple Silicon `arm64` |
+| 架构 | macOS 26 及以上、Apple Silicon `arm64`。GitHub 托管的 `macos-26-intel` 运行器交叉编译，签名预检和正式发布均核对可执行文件架构 |
 | 应用标识 | `local.mactools.mvp` |
 | Release 资产 | DMG、对应 SHA-256 文件、经 EdDSA 签名的 `appcast.xml` |
 | 更新源 | `https://github.com/UioCat/mytools/releases/latest/download/appcast.xml` |
@@ -217,7 +217,7 @@ jq -e --arg tag "$TAG" --arg sha "$CANDIDATE_SHA" '
 
 1. 构建 `arm64` 正式 App，并签名 Sparkle 组件和主应用；
 2. 在全新 Runner 验证应用版本、架构、固定证书和签名；
-3. 生成并验证 DMG 与 SHA-256；
+3. 生成并验证 DMG 与 SHA-256，以上一份已公开的稳定版为起点生成更新说明，跳过未发布的标签；
 4. 生成并验证 EdDSA 签名的 `appcast.xml`；
 5. 公开 GitHub Release；
 6. 从公开地址回读资产，并验证 `latest` appcast。

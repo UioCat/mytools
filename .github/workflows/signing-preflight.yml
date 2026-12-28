@@ -21,7 +21,7 @@ jobs:
       github.actor == github.repository_owner &&
       ((github.event_name == 'push' && github.ref == 'refs/heads/codex/anonymous-signing-preflight') ||
        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 30
 
     steps:
@@ -95,7 +95,7 @@ jobs:
 
   verify-signed-app:
     needs: build-signed-app
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 5
 
     steps:
@@ -126,6 +126,7 @@ jobs:
           test "$TRUST_STATUS" -eq 1
           grep -Fqx 'Cert Verify Result: CSSMERR_TP_NOT_TRUSTED' <<<"$TRUST_OUTPUT"
 
+          test "$(lipo -archs build/MacTools.app/Contents/MacOS/MacTools)" = "arm64"
           codesign --verify --deep --strict --verbose=2 build/MacTools.app
           SIGNATURE_DETAILS="$(codesign -dv --verbose=4 build/MacTools.app 2>&1)"
           DESIGNATED_REQUIREMENT="$(codesign -d -r- build/MacTools.app 2>&1)"

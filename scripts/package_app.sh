@@ -32,11 +32,13 @@ fi
 
 case "$SIGNING_MODE" in
   stable)
+    BUILD_ARCH=arm64
     BUNDLE_ID="local.mactools.mvp"
     APP_DISPLAY_NAME="MacTools"
     APP_BUNDLE_NAME="MacTools.app"
     ;;
   development)
+    BUILD_ARCH="$(uname -m)"
     BUNDLE_ID="local.mactools.development"
     APP_DISPLAY_NAME="MacTools Dev"
     APP_BUNDLE_NAME="MacTools Dev.app"
@@ -119,6 +121,7 @@ else
 fi
 
 swift build \
+  --arch "$BUILD_ARCH" \
   --scratch-path "$BUILD_DIR" \
   -c release \
   --product MacTools \
@@ -126,6 +129,11 @@ swift build \
   -Xswiftc "$ROOT_DIR=." \
   -Xswiftc -debug-prefix-map \
   -Xswiftc "$ROOT_DIR=."
+
+if [[ "$(lipo -archs "$BUILD_DIR/release/MacTools")" != "$BUILD_ARCH" ]]; then
+  echo "error: unexpected executable architecture, expected $BUILD_ARCH." >&2
+  exit 1
+fi
 
 rm -rf "$APP_DIR"
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR" "$FRAMEWORKS_DIR"

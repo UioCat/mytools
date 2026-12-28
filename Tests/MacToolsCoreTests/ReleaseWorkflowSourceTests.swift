@@ -26,6 +26,23 @@ final class ReleaseWorkflowSourceTests: XCTestCase {
         XCTAssertTrue(workflow.contains("--verify"))
     }
 
+    func testIntelBuildKeepsArm64AssetsAndUsesPublishedReleaseForNotes() throws {
+        let packager = try sourceFile("scripts/package_app.sh")
+        let release = try sourceFile(".github/workflows/release.yml")
+        let preflight = try sourceFile(".github/workflows/signing-preflight.yml")
+        let tests = try sourceFile(".github/workflows/tests.yml")
+
+        XCTAssertTrue(tests.contains("runs-on: macos-26-intel\n"))
+        XCTAssertTrue(packager.contains("stable)\n    BUILD_ARCH=arm64"))
+        XCTAssertTrue(packager.contains("--arch \"$BUILD_ARCH\""))
+        XCTAssertTrue(packager.contains("lipo -archs \"$BUILD_DIR/release/MacTools\""))
+        for workflow in [release, preflight] {
+            XCTAssertTrue(workflow.contains(#"test "$(lipo -archs build/MacTools.app/Contents/MacOS/MacTools)" = "arm64""#))
+        }
+        XCTAssertTrue(release.contains("gh release list --exclude-drafts --exclude-pre-releases"))
+        XCTAssertFalse(release.contains("git tag --sort=-version:refname"))
+    }
+
     func testReleaseWorkflowPublishesAndVerifiesAllUpdateAssets() throws {
         let workflow = try sourceFile(".github/workflows/release.yml")
 
@@ -93,7 +110,7 @@ final class ReleaseWorkflowSourceTests: XCTestCase {
         XCTAssertLessThan(localCleanupStep.lowerBound, uploadStep.lowerBound)
         XCTAssertLessThan(uploadStep.lowerBound, downloadStep.lowerBound)
         XCTAssertLessThan(downloadStep.lowerBound, verificationStep.lowerBound)
-        XCTAssertEqual(workflow.components(separatedBy: "runs-on: macos-26").count - 1, 2)
+        XCTAssertEqual(workflow.components(separatedBy: "runs-on: macos-26-intel\n").count - 1, 2)
         XCTAssertTrue(workflow.contains("timeout-minutes: 10"))
         XCTAssertTrue(workflow.contains("timeout-minutes: 20"))
         XCTAssertTrue(
@@ -163,7 +180,7 @@ final class ReleaseWorkflowSourceTests: XCTestCase {
         XCTAssertLessThan(localCleanupStep.lowerBound, uploadStep.lowerBound)
         XCTAssertLessThan(uploadStep.lowerBound, downloadStep.lowerBound)
         XCTAssertLessThan(downloadStep.lowerBound, verificationStep.lowerBound)
-        XCTAssertEqual(workflow.components(separatedBy: "runs-on: macos-26").count - 1, 2)
+        XCTAssertEqual(workflow.components(separatedBy: "runs-on: macos-26-intel\n").count - 1, 2)
         XCTAssertTrue(workflow.contains("timeout-minutes: 30"))
         XCTAssertTrue(workflow.contains("timeout-minutes: 5"))
         XCTAssertTrue(workflow.contains("workflow_dispatch:"))
