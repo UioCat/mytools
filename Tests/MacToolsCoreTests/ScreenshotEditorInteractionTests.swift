@@ -102,13 +102,28 @@ final class ScreenshotEditorInteractionTests: XCTestCase {
 
     @MainActor
     func testSavePanelKeysBypassScreenshotEditingCommands() throws {
-        let panel = NSSavePanel()
+        // 保存窗口以 sheet 挂到编辑器上。用进程内面板验证真实的父子关系，
+        // 避免测试依赖系统保存服务能否为未展示的 NSSavePanel 分配窗口号。
+        _ = NSApplication.shared
+        let bounds = NSRect(x: 0, y: 0, width: 320, height: 200)
+        let editor = NSWindow(contentRect: bounds, styleMask: [.titled], backing: .buffered, defer: false)
+        let panel = NSPanel(contentRect: bounds, styleMask: [.titled], backing: .buffered, defer: false)
+        editor.isReleasedWhenClosed = false
+        panel.isReleasedWhenClosed = false
+        editor.orderFront(nil)
+        editor.beginSheet(panel)
+        defer {
+            editor.endSheet(panel)
+            editor.orderOut(nil)
+        }
+        XCTAssertTrue(panel.sheetParent === editor)
         var screenshotCommands = 0
         for (keyCode, characters, modifiers) in [
             (UInt16(53), "\u{1b}", NSEvent.ModifierFlags()),
             (UInt16(36), "\r", NSEvent.ModifierFlags.command)
         ] {
             let event = try keyEvent(for: panel, keyCode: keyCode, characters: characters, modifiers: modifiers)
+            XCTAssertTrue(event.window === panel)
             let route = ScreenshotEditorKeyEventRouter.route(event: event, firstResponder: NSTextView()) { _ in
                 screenshotCommands += 1
                 return .cancelSession
@@ -116,6 +131,10 @@ final class ScreenshotEditorInteractionTests: XCTestCase {
             XCTAssertEqual(route, .forwardToResponder)
         }
         XCTAssertEqual(screenshotCommands, 0)
+
+        let escape = try keyEvent(for: editor, keyCode: 53, characters: "\u{1b}")
+        let route = ScreenshotEditorKeyEventRouter.route(event: escape, firstResponder: nil) { _ in .cancelSession }
+        XCTAssertEqual(route, .cancelSession)
     }
 
     func testEditingDraftStyleUpdateRecoversOversizedTextAndPreservesFailureRollback() throws {
