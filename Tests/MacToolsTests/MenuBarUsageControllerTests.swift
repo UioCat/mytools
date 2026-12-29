@@ -91,11 +91,24 @@ final class MenuBarUsageControllerTests: XCTestCase {
         let width = item.length
         XCTAssertLessThanOrEqual(width, 100)
         for _ in 0..<1000 where !button.title.contains("100%") { await Task.yield() }
-        XCTAssertEqual(button.title, "CPU\t–\n内存\t100%")
+        XCTAssertEqual(button.title, "\tCPU\t–\n\t内存\t100%")
         XCTAssertEqual(button.toolTip, "MacTools  CPU –  内存 100%")
         XCTAssertEqual(item.length, width)
         XCTAssertLessThanOrEqual(try XCTUnwrap(button.cell).cellSize.width, width)
         XCTAssertLessThanOrEqual(button.attributedTitle.size().height, NSStatusBar.system.thickness)
+        // MENU-USAGE-001：为两行字形留白，三位百分比也要与左侧标签分开。
+        let attributes = button.attributedTitle.attributes(at: 0, effectiveRange: nil)
+        let font = try XCTUnwrap(attributes[.font] as? NSFont)
+        let style = try XCTUnwrap(attributes[.paragraphStyle] as? NSParagraphStyle)
+        XCTAssertGreaterThanOrEqual(style.minimumLineHeight - font.pointSize, 1.5)
+        let label = try XCTUnwrap(style.tabStops.first)
+        let value = try XCTUnwrap(style.tabStops.last)
+        XCTAssertEqual(label.alignment, .left)
+        XCTAssertGreaterThanOrEqual(label.location, 3)
+        XCTAssertEqual(value.alignment, .right)
+        let textWidth = ["内存", "CPU"].map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        let numberWidth = ("100%" as NSString).size(withAttributes: [.font: font]).width
+        XCTAssertGreaterThanOrEqual(value.location - label.location - textWidth - numberWidth, 6)
 
         menu.performActionForItem(at: 1)
         XCTAssertEqual(button.title, "CPU –")

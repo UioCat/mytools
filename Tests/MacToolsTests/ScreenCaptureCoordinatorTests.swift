@@ -52,6 +52,54 @@ final class ScreenCaptureCoordinatorTests: XCTestCase {
     }
 
     @MainActor
+    func testPinFramesTheOriginalImageWithContrastingEdgesAtBothSizes() throws {
+        let pins = PinnedScreenshotController()
+        let original = CGRect(x: 30, y: 40, width: 50, height: 50)
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: 100, height: 100, bitsPerComponent: 8, bytesPerRow: 0,
+            space: try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        for (index, gray) in [0.2, 0.4, 0.6, 0.8].enumerated() {
+            context.setFillColor(gray: gray, alpha: 1)
+            context.fill(CGRect(x: index % 2 * 50, y: index / 2 * 50, width: 50, height: 50))
+        }
+        let image = try XCTUnwrap(context.makeImage())
+        let source = NSBitmapImageRep(cgImage: image)
+        pins.show(image, frame: original)
+        let panel = try XCTUnwrap(pins.panels.first)
+        defer { panel.close() }
+        XCTAssertFalse(panel.hasShadow)
+        XCTAssertEqual(panel.frame.insetBy(dx: 2, dy: 2), original)
+        let view = try XCTUnwrap(panel.contentView)
+        for size in [original.size, CGSize(width: 125, height: 125)] {
+            panel.setContentSize(CGSize(width: size.width + 4, height: size.height + 4))
+            let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+            let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
+            func brightness(_ x: Int, _ y: Int) throws -> CGFloat {
+                let pixel = try XCTUnwrap(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+                XCTAssertGreaterThan(pixel.alphaComponent, 0.4)
+                return pixel.brightnessComponent
+            }
+            // CAPTURE-PIN-001：四边外深内浅，放大后边宽不变，四个角保留原图朝向和颜色。
+            for edge in [0, Int(scale)] {
+                let opposite = bitmap.pixelsWide - 1 - edge
+                let mid = bitmap.pixelsWide / 2
+                for (x, y) in [(edge, mid), (opposite, mid), (mid, edge), (mid, opposite)] {
+                    XCTAssertEqual(try brightness(x, y), edge == 0 ? 0 : 1, accuracy: 0.1)
+                }
+            }
+            let inset = Int(scale * 2)
+            for (x, sourceX) in [(inset, 0), (bitmap.pixelsWide - 1 - inset, image.width - 1)] {
+                for (y, sourceY) in [(inset, 0), (bitmap.pixelsHigh - 1 - inset, image.height - 1)] {
+                    let expected = try XCTUnwrap(source.colorAt(x: sourceX, y: sourceY)?.usingColorSpace(.sRGB))
+                    XCTAssertEqual(try brightness(x, y), expected.brightnessComponent, accuracy: 0.03)
+                }
+            }
+        }
+    }
+
+    @MainActor
     func testMultiplePinnedPanelsCloseIndependently() throws {
         let fixture = try CaptureFixture()
         let pins = PinnedScreenshotController()
@@ -60,7 +108,7 @@ final class ScreenCaptureCoordinatorTests: XCTestCase {
         XCTAssertTrue(panel.isVisible)
         XCTAssertFalse(panel.hidesOnDeactivate)
         XCTAssertEqual(panel.level, .floating)
-        XCTAssertEqual(panel.frame.size, fixture.selection.frame.size)
+        XCTAssertEqual(panel.frame.insetBy(dx: 2, dy: 2), fixture.selection.frame)
         pins.show(fixture.capture.image, frame: fixture.selection.frame)
         XCTAssertEqual(pins.panels.count, 2)
         panel.cancelOperation(nil)

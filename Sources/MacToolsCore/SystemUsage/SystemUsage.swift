@@ -8,7 +8,7 @@ public struct MenuBarMetrics: OptionSet, Sendable {
     public func title(cpu: Int?, memory: Int?, stacked: Bool = false) -> String {
         func percent(_ value: Int?) -> String { value.map { "\($0)%" } ?? "–" }
         if stacked, contains([.cpu, .memory]) {
-            return "CPU\t\(percent(cpu))\n内存\t\(percent(memory))"
+            return "\tCPU\t\(percent(cpu))\n\t内存\t\(percent(memory))"
         }
         var parts: [String] = []
         if contains(.cpu) { parts.append("CPU " + percent(cpu)) }

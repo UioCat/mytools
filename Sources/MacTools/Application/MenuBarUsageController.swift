@@ -101,17 +101,20 @@ final class MenuBarUsageController: NSObject {
         let title = metrics.title(cpu: cpu, memory: memory, stacked: isStacked)
         guard isStacked else {
             return NSAttributedString(string: title, attributes: [
-                .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
             ])
         }
 
-        // 两行共用右对齐制表位。状态栏按钮按单行基线定位，双行标题需下移。
+        // 第一列与图标留出间隔，第二列为三位百分比预留宽度。
         let style = NSMutableParagraphStyle()
         style.minimumLineHeight = 10.5
         style.maximumLineHeight = 10.5
-        style.tabStops = [NSTextTab(textAlignment: .right, location: 57)]
+        style.tabStops = [
+            NSTextTab(textAlignment: .left, location: 3),
+            NSTextTab(textAlignment: .right, location: 55)
+        ]
         return NSAttributedString(string: title, attributes: [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium),
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .regular),
             .paragraphStyle: style,
             .baselineOffset: -4
         ])
